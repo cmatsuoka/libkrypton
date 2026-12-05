@@ -408,6 +408,34 @@ void krypton_set_instr_gain(krypton_context ctx, krypton_instr instr,
 void krypton_set_instr_pan(krypton_context ctx, krypton_instr instr,
                            int32_t pan_q16);
 
+/* Set the reverb send level of one instrument. `send_q16` is in Q16 units,
+ * 0..65536: 0 sends nothing, 1.0 sends the instrument's post-gain, post-pan
+ * signal to the bus at full level. The default is 0 for every instrument, so
+ * enabling the reverb does not change the factory mix until a host raises a
+ * send. Each instrument may use a different send level.
+ *
+ * The reverb's room size, wet level, damping and width are fixed at build
+ * time (see KRYPTON_FX_REVERB), so the send level is the only per-instrument
+ * reverb control. The bus is bypassed completely when no instrument sends to
+ * it; in a build without the reverb the sends are stored but the effect never
+ * renders. Values outside 0..65536 are clamped and an instrument outside the
+ * enumerated range is ignored. */
+void krypton_set_instr_reverb_send(krypton_context ctx, krypton_instr instr,
+                                   int32_t send_q16);
+
+/* Return the reverb send level of one instrument in Q16 units. Returns 0
+ * when `ctx` is null or `instr` is out of range. */
+int32_t krypton_get_instr_reverb_send(const krypton_context ctx,
+                                      krypton_instr instr);
+
+/* Set the reverb send of one panel group. The group send writes every
+ * instrument its group carries, symmetric with krypton_set_group_volume()
+ * and krypton_set_group_pan(). Values outside 0..65536 are clamped and an
+ * invalid group is ignored. */
+void krypton_set_group_reverb_send(krypton_context ctx,
+                                   krypton_volume_group group,
+                                   int32_t send_q16);
+
 #ifdef __cplusplus
 }
 #endif

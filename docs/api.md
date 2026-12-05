@@ -15,7 +15,7 @@ needs only `<stddef.h>` and `<stdint.h>`, and is C99.
 | Public symbols | `krypton_` functions, `KRYPTON_` enums and macros |
 | Internal symbols | `kr55_` sources and symbols, never visible through the header |
 | Type names | no identifier ends in `_t`; structs are plain `struct` declarations; the context is the only `typedef`, `typedef void *krypton_context` |
-| Numeric API | integers only. Gains are Q16 linear multipliers (`65536` = 1.0), pan positions are Q16 (`32768` = center), tempo is whole BPM plus a Q16 fraction, swing is a Q16 amount; audio is Q31 internally and Q15 on the wire |
+| Numeric API | integers only. Gains are Q16 linear multipliers (`65536` = 1.0), pan positions are Q16 (`32768` = center), reverb sends are Q16 (`65536` = full send), tempo is whole BPM plus a Q16 fraction, swing is a Q16 amount; audio is Q31 internally and Q15 on the wire |
 | Error handling | invalid arguments (null context, out-of-range enum, out-of-range value) are ignored or clamped as documented per call; nothing aborts or asserts |
 | Aliasing | not thread-safe; see Threading below |
 
@@ -34,11 +34,11 @@ pack into `KRYPTON_VERSION_NUMBER` as `0x00MMmmpp`, usable in `#if`.
   `krypton_process()` and every setter (and trigger) must never run
   concurrently with each other. The render call is the audio path; configure
   the context before starting the stream.
-- **Allocation policy:** `krypton_create_context()` makes exactly one
-  allocation and the shared sine table's (both at setup);
-  `krypton_destroy_context()` releases them. `krypton_process()` and every
-  setter, trigger and accessor allocate nothing and cannot fail by
-  exhaustion. Release a context exactly once with
+- **Allocation policy:** `krypton_create_context()` makes the context
+  allocation, the shared tables' allocation and, when the send reverb is
+  compiled in, the reverb delay memory; `krypton_destroy_context()` releases
+  them. `krypton_process()` and every setter, trigger and accessor allocate
+  nothing and cannot fail by exhaustion. Release a context exactly once with
   `krypton_destroy_context()`; a context used after its release is undefined
   behavior. `krypton_destroy_context(NULL)` is a no-op.
 
@@ -55,12 +55,12 @@ void            krypton_reset(krypton_context ctx);
 allocation fails. A `sample_rate` of 0 selects `KRYPTON_DEFAULT_SAMPLE_RATE`
 (44100 Hz). A `0` to the setter also selects the default. All engines,
 filters, envelopes and the step clock are rebuilt for the new rate; the
-selected pattern, tempo and gain settings survive, and a running sequencer
-reschedules cleanly at the new rate.
+selected pattern, tempo, gain, pan and reverb-send settings survive, and a
+running sequencer reschedules cleanly at the new rate.
 
 `krypton_reset()` restores the power-on defaults (Waltz group variation A,
-120 BPM, no swing, unity gains, stopped) and clears every voice, keeping the
-sample rate.
+120 BPM, no swing, unity gains, zero reverb sends, stopped) and clears every
+voice and the reverb tail, keeping the sample rate.
 
 ## Rendering
 
@@ -71,8 +71,10 @@ void krypton_process(krypton_context ctx, int16_t *stereo_out, size_t frames);
 Renders `frames` interleaved stereo frames into `stereo_out`. Every voice is
 scaled by its per-instrument gain and split by its pan position (a linear
 law: a centered voice, the default, is half in each channel), and the two
-channel sums share the master volume. The KR-55 has no velocity or accent
-control, so there is no velocity input anywhere.
+channel sums share the master volume. When the send reverb is compiled in and
+an instrument sends to it, the wet return is added to the dry mix before the
+master stage. The KR-55 has no velocity or accent control, so there is no
+velocity input anywhere.
 
 A null context, a null buffer or `frames == 0` renders silence (into the
 buffer when one exists) rather than failing, and the buffer is cleared in
@@ -285,6 +287,13 @@ void krypton_set_instr_gain(krypton_context ctx, krypton_instr instr,
                             int32_t gain_q16);
 void krypton_set_instr_pan(krypton_context ctx, krypton_instr instr,
                            int32_t pan_q16);
+void krypton_set_instr_reverb_send(krypton_context ctx, krypton_instr instr,
+                                   int32_t send_q16);
+int32_t krypton_get_instr_reverb_send(const krypton_context ctx,
+                                      krypton_instr instr);
+void krypton_set_group_reverb_send(krypton_context ctx,
+                                   krypton_volume_group group,
+                                   int32_t send_q16);
 ```
 
 The master scales the whole mix. The six `KRYPTON_VOLUME_GROUP_*` faders
@@ -326,6 +335,32 @@ peaks are rounded instead
 of clipped; a final Q15 clamp still prevents wrap. Define
 `KRYPTON_OUTPUT_LIMITER` to include the limiter; the Makefile does so by
 default. Remove that definition to restore the plain hard clamp.
+
+### Send reverb
+
+Build with `KRYPTON_FX_REVERB` to compile the optional stereo reverb. The
+Makefile defines it by default; remove that definition to build the plain dry
+library. It is a send effect: every instrument has its own send level, and the
+wet return is added to the dry mix.
+
+`send_q16` is 0..65536: 0 sends nothing, 1.0 sends the instrument's post-gain,
+post-pan signal to the bus at full level. Each instrument may use a different
+send level. A null context or an out-of-range instrument is ignored; the getter
+returns 0 in those cases. `krypton_set_group_reverb_send()` writes every
+instrument its group carries, symmetric with the group volume and pan controls.
+
+The reverb's room size, level, damping and width are fixed at build time, so
+the send level is the only per-instrument reverb control. The defaults give a
+comb scale of about 1.20x, a 50% wet return, 10% damping and 70% width.
+Override them with the build macros `KR55_FX_ROOM_SIZE_Q16`,
+`KR55_FX_LEVEL_Q16`, `KR55_FX_DAMPING_Q16` and `KR55_FX_WIDTH_Q16` (Q16 values,
+65536 = 1.0).
+
+The send levels default to 0, so enabling the reverb does not change the
+factory mix until a send is raised. The bus is bypassed completely when no
+instrument sends to it; the delay memory is allocated once with the context.
+Without the build macro the reverb never renders, but the send values are
+stored.
 
 ## Pattern view
 

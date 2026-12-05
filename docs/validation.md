@@ -224,6 +224,9 @@ broadband click and ~280–320 Hz modes.
 voices, that the master is monotonic and linear, that a loud multi-voice render
 saturates without wrapping, and that the mono mix is duplicated to both output
 channels. `krypton_test --hats` checks the closed/open interaction.
+`krypton_test --reverb` checks the send bus: the default zero sends, the dry
+path when nothing sends, the wet return when a send is raised, and the send
+clamping, group forwarding and reset defaults.
 
 ### Analysis
 

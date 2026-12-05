@@ -17,6 +17,42 @@
 #include "krypton.h"
 #include "kr55_fixed.h"
 
+/* The send reverb is optional. Define KRYPTON_FX_REVERB when building the
+ * library to compile the send bus and its delay memory. Without it the bus
+ * is bypassed at compile time: no delay memory is allocated and the render
+ * loop carries no reverb code. The control API stays available in either
+ * build, so a host needs no conditional compilation.
+ *
+ * The Makefile defines KRYPTON_FX_REVERB by default; remove that definition
+ * from the Makefile to build the plain dry library. */
+#if defined(KRYPTON_FX_REVERB)
+#define KR55_FX_REVERB 1
+#else
+#define KR55_FX_REVERB 0
+#endif
+
+/* Number of comb and allpass lines in each channel of the reverb. */
+#define KR55_REVERB_COMBS 8
+#define KR55_REVERB_ALLPASSES 4
+
+/* Fixed reverb parameters, in Q16 units (1.0 is KR55_Q16_ONE).
+ *
+ * They are compile-time values, not run-time controls: the defaults give a
+ * comb scale of about 1.20x, a wet return of 50%, 10% damping and 70% width.
+ * Override any of them with -D at build time to retune the reverb. */
+#ifndef KR55_FX_ROOM_SIZE_Q16
+#define KR55_FX_ROOM_SIZE_Q16 28088 /* 0.4286, comb scale ~1.20x */
+#endif
+#ifndef KR55_FX_LEVEL_Q16
+#define KR55_FX_LEVEL_Q16 32768 /* 0.50 */
+#endif
+#ifndef KR55_FX_DAMPING_Q16
+#define KR55_FX_DAMPING_Q16 6554 /* 0.10 */
+#endif
+#ifndef KR55_FX_WIDTH_Q16
+#define KR55_FX_WIDTH_Q16 45875 /* 0.70 */
+#endif
+
 struct kr55_sequencer;
 
 /* Full sine period, one entry per sample of a 1024-step cycle. The
@@ -471,7 +507,70 @@ struct kr55_voice {
     int32_t attack_ramp_coef;/* Q30 */
 };
 
+#if KR55_FX_REVERB
+/* One reverb comb line. The delay line lives inside the single FX block. */
+struct kr55_reverb_comb {
+    int16_t *line;   /* into reverb.block */
+    uint32_t alloc;  /* allocated length in samples (fixed at 48 kHz) */
+    uint32_t pos;    /* write position, wraps at alloc */
+    int32_t lp;      /* damping one-pole state, Q31 */
+};
+
+struct kr55_reverb_allpass {
+    int16_t *line;
+    uint32_t alloc;
+    uint32_t pos;
+};
+
+/* The shared stereo reverb. Both channels use the same line lengths, so the
+ * active lengths live here once instead of in every line.
+ *
+ * The delay memory is a single block sized once for 48 kHz. The active line
+ * lengths follow the sample rate and the room size, so the bus never
+ * allocates after context creation. */
+struct kr55_reverb {
+    int16_t *block;         /* one allocation, carved into the lines */
+    size_t block_size;      /* bytes, for teardown */
+    struct kr55_reverb_comb comb[2][KR55_REVERB_COMBS];
+    struct kr55_reverb_allpass allpass[2][KR55_REVERB_ALLPASSES];
+    uint32_t comb_len[KR55_REVERB_COMBS];      /* active lengths, samples */
+    uint32_t allpass_len[KR55_REVERB_ALLPASSES];
+
+    int32_t damp_q16;       /* damping one-pole coefficient */
+    int32_t width_q31;      /* stereo width, Q31 */
+    int32_t wet_q31;        /* wet return level, Q31 */
+};
+#endif /* KR55_FX_REVERB */
+
 struct kr55_context_s;
+
+/* Reverb controls and bus lifecycle.
+ *
+ * kr55_fx_defaults() restores the factory send values; kr55_fx_apply() re-derives
+ * the delay lengths and the cached bypass flag after a send or sample-rate
+ * change. kr55_fx_init() is the context-init entry point, and kr55_fx_free()
+ * releases the delay memory. */
+void kr55_fx_defaults(struct kr55_context_s *ctx);
+void kr55_fx_apply(struct kr55_context_s *ctx);
+void kr55_fx_init(struct kr55_context_s *ctx);
+void kr55_fx_free(struct kr55_context_s *ctx);
+
+#if KR55_FX_REVERB
+/* The reverb DSP. It is independent of the context: the caller passes the
+ * bus state and a whole block of sends. */
+int kr55_reverb_init(struct kr55_reverb *reverb);
+void kr55_reverb_free(struct kr55_reverb *reverb);
+void kr55_reverb_configure(struct kr55_reverb *reverb,
+                           uint32_t sample_rate,
+                           int32_t room_q16,
+                           int32_t damping_q16,
+                           int32_t width_q16,
+                           int32_t wet_q16);
+void kr55_reverb_clear(struct kr55_reverb *reverb);
+void kr55_reverb_process(struct kr55_reverb *reverb,
+                         int64_t in_l, int64_t in_r,
+                         int32_t *out_l, int32_t *out_r);
+#endif /* KR55_FX_REVERB */
 
 /* Set up every voice for a new sample rate. */
 void kr55_voice_init_all(struct kr55_context_s *ctx);
@@ -758,6 +857,18 @@ struct kr55_context_s {
     struct kr55_voice voices[KRYPTON_INSTR_COUNT];
     struct kr55_mixer mixer;
     struct kr55_sequencer sequencer;
+
+    /* Shared reverb controls. They exist in every build so the control API
+     * is unconditional; only KR55_FX_REVERB compiles the bus that reads
+     * them. `fx_active` is 1 when the reverb should render this block:
+     * the bus is compiled in, has delay memory, the wet level is non-zero
+     * and at least one instrument send is non-zero. Otherwise the render
+     * loop takes the dry path with no reverb work. */
+    int32_t instr_fx_send_q16[KRYPTON_INSTR_COUNT];
+    uint8_t fx_active;
+#if KR55_FX_REVERB
+    struct kr55_reverb reverb;
+#endif
 };
 
 /* Internal context init, shared by create and reset. `sample_rate` may be 0. */

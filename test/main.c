@@ -16,6 +16,7 @@
  *                       DC blocker
  *   --mixer             verify the group and instrument gains, the pans, the
  *                       master volume, output saturation and centre delivery
+ *   --reverb            verify the send reverb and its controls
  *   --silence [path]    render silence, check it, and write a WAV file
  *   --simultaneous      verify the conga/tom and hat simultaneous-voice rules
  *   --rhythm [path]     check and render two bars of the Rumba pattern
@@ -4633,6 +4634,137 @@ static int command_api(void)
     return failures == 0 ? 0 : 1;
 }
 
+#if KR55_FX_REVERB
+static int command_reverb(void)
+{
+    enum { FRAMES = 4096 };
+    static int16_t dry[FRAMES * 2];
+    static int16_t wet[FRAMES * 2];
+    krypton_context ctx = krypton_create_context(KRYPTON_DEFAULT_SAMPLE_RATE);
+    struct kr55_context_s *internal = (struct kr55_context_s *)ctx;
+    unsigned int i;
+    int differs = 0;
+
+    if (ctx == 0) {
+        fail("krypton_create_context() failed for the reverb test");
+        return failures == 0 ? 0 : 1;
+    }
+
+    if ((krypton_get_instr_reverb_send(ctx, KRYPTON_INSTR_SNARE) != 0) ||
+        (krypton_get_instr_reverb_send(ctx, KRYPTON_INSTR_BASS_DRUM) != 0) ||
+        (krypton_get_instr_reverb_send(ctx, (krypton_instr)99) != 0)) {
+        fail("the instrument sends do not default to zero");
+    } else {
+        ok("the instrument sends default to zero");
+    }
+
+    /* With no send the reverb is bypassed and the mix is the dry mix. Force
+     * the stereo mixer with a hard pan so this also checks the reverb guard
+     * on the non-centred path. */
+    krypton_set_instr_pan(ctx, KRYPTON_INSTR_SNARE, 0);
+    krypton_trigger(ctx, KRYPTON_INSTR_SNARE, 100u);
+    krypton_process(ctx, dry, FRAMES);
+
+    /* An all-zero send must leave the whole reverb bus untouched: no comb or
+     * allpass state advances and no delay sample is written. */
+    {
+        int untouched = (internal->fx_active == 0u) &&
+                        (internal->reverb.block != 0);
+        size_t n;
+        int ch;
+        int line;
+
+        for (n = 0u;
+             untouched && (n < internal->reverb.block_size / sizeof(int16_t));
+             n++) {
+            if (internal->reverb.block[n] != 0) {
+                untouched = 0;
+            }
+        }
+        for (ch = 0; untouched && (ch < 2); ch++) {
+            for (line = 0; untouched && (line < KR55_REVERB_COMBS); line++) {
+                if ((internal->reverb.comb[ch][line].pos != 0u) ||
+                    (internal->reverb.comb[ch][line].lp != 0)) {
+                    untouched = 0;
+                }
+            }
+            for (line = 0; untouched && (line < KR55_REVERB_ALLPASSES);
+                 line++) {
+                if (internal->reverb.allpass[ch][line].pos != 0u) {
+                    untouched = 0;
+                }
+            }
+        }
+        if (untouched == 0) {
+            fail("an all-zero send still ran the reverb bus");
+        } else {
+            ok("an all-zero send leaves the reverb bus untouched");
+        }
+    }
+
+    /* A full send adds a wet return, so the mix changes. Re-apply the hard
+     * pan so the only difference against the dry render is the send. */
+    krypton_reset(ctx);
+    krypton_set_instr_pan(ctx, KRYPTON_INSTR_SNARE, 0);
+    krypton_set_instr_reverb_send(ctx, KRYPTON_INSTR_SNARE, KR55_Q16_ONE);
+    krypton_trigger(ctx, KRYPTON_INSTR_SNARE, 100u);
+    krypton_process(ctx, wet, FRAMES);
+
+    for (i = 0u; i < (unsigned int)(FRAMES * 2); i++) {
+        if (dry[i] != wet[i]) {
+            differs++;
+        }
+    }
+    if (differs == 0) {
+        fail("a non-zero send did not change the mix");
+    } else {
+        ok("a non-zero send adds the reverb to the mix");
+    }
+
+    /* The send clamps, and a group send writes only its own instruments. */
+    krypton_set_instr_reverb_send(ctx, KRYPTON_INSTR_SNARE, -1);
+    if (krypton_get_instr_reverb_send(ctx, KRYPTON_INSTR_SNARE) != 0) {
+        fail("the reverb send did not clamp to zero");
+    } else {
+        ok("the reverb send clamps to zero");
+    }
+
+    krypton_set_group_reverb_send(ctx, KRYPTON_VOLUME_GROUP_HI_HAT,
+                                  KR55_Q16_ONE);
+    if ((krypton_get_instr_reverb_send(ctx, KRYPTON_INSTR_CLOSED_HAT) !=
+         KR55_Q16_ONE) ||
+        (krypton_get_instr_reverb_send(ctx, KRYPTON_INSTR_OPEN_HAT) !=
+         KR55_Q16_ONE) ||
+        (krypton_get_instr_reverb_send(ctx, KRYPTON_INSTR_SNARE) != 0)) {
+        fail("a group send did not reach only its own instruments");
+    } else {
+        ok("a group send writes its instruments only");
+    }
+
+    krypton_set_group_reverb_send(ctx, (krypton_volume_group)99,
+                                  KR55_Q16_ONE);
+    krypton_set_group_reverb_send(ctx, KRYPTON_VOLUME_GROUP_HI_HAT, 100000);
+    if ((krypton_get_instr_reverb_send(ctx, KRYPTON_INSTR_CLOSED_HAT) !=
+         KR55_Q16_ONE) ||
+        (krypton_get_instr_reverb_send(ctx, KRYPTON_INSTR_SNARE) != 0)) {
+        fail("a group send was not clamped or ignored an invalid group");
+    } else {
+        ok("a group send clamps to full and ignores an invalid group");
+    }
+
+    krypton_reset(ctx);
+    if ((krypton_get_instr_reverb_send(ctx, KRYPTON_INSTR_CLOSED_HAT) != 0) ||
+        (internal->fx_active != 0u)) {
+        fail("krypton_reset() did not restore the reverb defaults");
+    } else {
+        ok("krypton_reset() restores the reverb defaults");
+    }
+
+    krypton_destroy_context(ctx);
+    return failures == 0 ? 0 : 1;
+}
+#endif /* KR55_FX_REVERB */
+
 static void usage(const char *program)
 {
     printf("usage: %s <command>\n\n", program);
@@ -4657,6 +4789,9 @@ static void usage(const char *program)
            "  --mixer            verify the group and instrument gains, pans,\n"
            "                     master volume, output saturation and centre\n"
            "                     delivery\n"
+#if KR55_FX_REVERB
+           "  --reverb           verify the send reverb and its controls\n"
+#endif
            "  --silence [path]   render silence, check it and write a WAV file\n"
            "                     (default path: build/silence.wav)\n"
            "  --rhythm [path] [a|b|c]\n"
@@ -4731,6 +4866,11 @@ int main(int argc, char **argv)
     if (strcmp(command, "--mixer") == 0) {
         return command_mixer();
     }
+#if KR55_FX_REVERB
+    if (strcmp(command, "--reverb") == 0) {
+        return command_reverb();
+    }
+#endif
     if (strcmp(command, "--silence") == 0) {
         if (argc > 2) {
             path = argv[2];

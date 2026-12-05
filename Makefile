@@ -39,7 +39,11 @@ NO_UNWIND := $(shell $(CC) -fno-asynchronous-unwind-tables -fno-unwind-tables \
 	-Werror -E -x c /dev/null >/dev/null 2>&1 && \
 	echo "-fno-asynchronous-unwind-tables -fno-unwind-tables")
 
-FEATURE_DEFS     := -DKRYPTON_OUTPUT_LIMITER
+# Optional features are selected here. The soft-knee output limiter and the
+# send reverb are both on by default. Remove KRYPTON_OUTPUT_LIMITER to build
+# the plain hard clamp; remove KRYPTON_FX_REVERB to build the plain dry
+# library (the reverb control API stays available but never renders).
+FEATURE_DEFS     := -DKRYPTON_OUTPUT_LIMITER -DKRYPTON_FX_REVERB
 BASE_CFLAGS      := $(CSTD) $(WARN) $(OPT) $(FLOAT_WARN) $(NO_UNWIND) $(INCLUDES) $(FEATURE_DEFS) $(CFLAGS) -MMD -MP
 BASE_TEST_CFLAGS := $(CSTD) $(WARN) $(OPT) $(NO_UNWIND) $(INCLUDES) $(FEATURE_DEFS) $(CFLAGS) -MMD -MP
 
@@ -56,7 +60,7 @@ TEST_OBJS := $(patsubst test/%.c,$(BUILD)/test/%.o,$(TEST_SRCS))
 # Per-sample audio path: build these at -O2 regardless of the size-first
 # default. If profiling shows a regression elsewhere (kr55.c and kr55_voice.c
 # also run per sample), add it here.
-HOT_SRCS := src/kr55_dsp.c src/kr55_buses.c src/kr55_engines.c src/kr55_mixer.c
+HOT_SRCS := src/kr55_dsp.c src/kr55_buses.c src/kr55_engines.c src/kr55_mixer.c src/kr55_fx.c
 HOT_OBJS := $(patsubst src/%.c,$(BUILD)/src/%.o,$(HOT_SRCS))
 
 $(HOT_OBJS): EXTRA_OPT := $(HOT_OPT)
@@ -64,6 +68,11 @@ $(HOT_OBJS): EXTRA_OPT := $(HOT_OPT)
 LIB  := libkrypton.a
 TEST := krypton_test
 EXAMPLE := play_rhythm
+
+# The reverb check only runs when the feature is compiled in.
+ifneq ($(findstring -DKRYPTON_FX_REVERB,$(FEATURE_DEFS)),)
+REVERB_CHECK := ./$(TEST) --reverb
+endif
 
 .PHONY: all test example check clean
 
@@ -111,6 +120,7 @@ check: $(TEST) $(EXAMPLE)
 	./$(TEST) --hats
 	./$(TEST) --simultaneous
 	./$(TEST) --mixer
+	$(REVERB_CHECK)
 	./$(TEST) --silence $(BUILD)/silence.wav
 	./$(TEST) --rhythm $(BUILD)/rumba.wav
 	./$(TEST) --intro-fill $(BUILD)/rumba-intro-fill.wav

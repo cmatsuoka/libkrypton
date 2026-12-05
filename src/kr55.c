@@ -64,6 +64,11 @@ void kr55_init(struct kr55_context_s *ctx, uint32_t sample_rate)
     kr55_voice_init_all(ctx);
     kr55_mixer_init(&ctx->mixer);
     kr55_pattern_init(ctx);
+    /* The reverb controls are reset here, but the delay memory is not
+     * allocated: kr55_init() can be called on a caller-owned context, so it
+     * only prepares the state. krypton_create_context() attaches the bus and
+     * krypton_reset() preserves it. */
+    kr55_fx_init(ctx);
 }
 
 krypton_context krypton_create_context(uint32_t sample_rate)
@@ -77,11 +82,28 @@ krypton_context krypton_create_context(uint32_t sample_rate)
 
     kr55_init(ctx, sample_rate);
 
+#if KR55_FX_REVERB
+    /* The reverb delay memory is a second allocation. Without it the
+     * context still works, but the bus has nothing to render into, so
+     * creation fails like any other allocation failure. */
+    if (kr55_reverb_init(&ctx->reverb) != 0) {
+        free(ctx);
+        return 0;
+    }
+    kr55_fx_apply(ctx);
+#endif
+
     return (krypton_context)ctx;
 }
 
 void krypton_destroy_context(krypton_context handle)
 {
+    struct kr55_context_s *ctx = (struct kr55_context_s *)handle;
+
+    if (ctx == 0) {
+        return;
+    }
+    kr55_fx_free(ctx);
     free(handle);
 }
 
@@ -100,6 +122,14 @@ void krypton_set_sample_rate(krypton_context handle, uint32_t sample_rate)
     kr55_buses_init(&ctx->buses, sample_rate);
     kr55_voice_init_all(ctx);
     kr55_pattern_set_sample_rate(ctx);
+
+#if KR55_FX_REVERB
+    /* The reverb's active delay lengths follow the sample rate. The delay
+     * memory itself is already sized for the maximum rate, so this only
+     * retunes and clears it. */
+    kr55_reverb_clear(&ctx->reverb);
+    kr55_fx_apply(ctx);
+#endif
 }
 
 void krypton_reset(krypton_context handle)
@@ -112,7 +142,20 @@ void krypton_reset(krypton_context handle)
     }
 
     sample_rate = ctx->sample_rate;
+#if KR55_FX_REVERB
+    {
+        /* kr55_init() zeroes the whole context, so the delay memory is
+         * saved across it instead of being leaked and reallocated. */
+        struct kr55_reverb saved_reverb = ctx->reverb;
+
+        kr55_init(ctx, sample_rate);
+        ctx->reverb = saved_reverb;
+        kr55_reverb_clear(&ctx->reverb);
+        kr55_fx_apply(ctx);
+    }
+#else
     kr55_init(ctx, sample_rate);
+#endif
 }
 
 /* Keep in sync with the bus reads in kr55_engines.c: an engine that reads a
@@ -227,16 +270,28 @@ static void render_block_stereo(struct kr55_context_s *ctx,
 {
     int64_t left[KR55_BLOCK_FRAMES];
     int64_t right[KR55_BLOCK_FRAMES];
+#if KR55_FX_REVERB
+    int64_t fx_left[KR55_BLOCK_FRAMES];
+    int64_t fx_right[KR55_BLOCK_FRAMES];
+    int fx_on = (ctx->fx_active != 0) ? 1 : 0;
+#endif
     size_t i;
     unsigned int v;
 
     memset(left, 0, frames * sizeof(left[0]));
     memset(right, 0, frames * sizeof(right[0]));
+#if KR55_FX_REVERB
+    memset(fx_left, 0, frames * sizeof(fx_left[0]));
+    memset(fx_right, 0, frames * sizeof(fx_right[0]));
+#endif
 
     for (v = 0u; v < (unsigned int)KRYPTON_INSTR_COUNT; v++) {
         struct kr55_voice *voice = &ctx->voices[v];
         int64_t coef_left = ctx->mixer.coef_left_q25[v];
         int64_t coef_right = ctx->mixer.coef_right_q25[v];
+#if KR55_FX_REVERB
+        int32_t send = ctx->instr_fx_send_q16[v];
+#endif
 
         if (voice->active == 0) {
             continue;
@@ -249,13 +304,36 @@ static void render_block_stereo(struct kr55_context_s *ctx,
             }
             sample = (int64_t)kr55_voice_process(voice, &bus[i]);
             if (sample != 0) {
-                left[i] += (sample * coef_left) >> 25;
-                right[i] += (sample * coef_right) >> 25;
+                int64_t contrib_left = (sample * coef_left) >> 25;
+                int64_t contrib_right = (sample * coef_right) >> 25;
+
+                left[i] += contrib_left;
+                right[i] += contrib_right;
+#if KR55_FX_REVERB
+                /* The send takes the instrument's post-gain, post-pan
+                 * signal. A zero send skips the multiply, and when the bus
+                 * is bypassed the whole block is skipped. */
+                if ((fx_on != 0) && (send != 0)) {
+                    fx_left[i] += kr55_mul_q31_gain(contrib_left, send);
+                    fx_right[i] += kr55_mul_q31_gain(contrib_right, send);
+                }
+#endif
             }
         }
     }
 
     for (i = 0u; i < frames; i++) {
+#if KR55_FX_REVERB
+        if (fx_on != 0) {
+            int32_t wet_l;
+            int32_t wet_r;
+
+            kr55_reverb_process(&ctx->reverb, fx_left[i], fx_right[i],
+                                &wet_l, &wet_r);
+            left[i] += wet_l;
+            right[i] += wet_r;
+        }
+#endif
         stereo_out[i * 2u] = kr55_mixer_to_q15(&ctx->mixer, left[i]);
         stereo_out[i * 2u + 1u] = kr55_mixer_to_q15(&ctx->mixer, right[i]);
     }
@@ -275,7 +353,10 @@ static void render_block(struct kr55_context_s *ctx, unsigned int bus_need,
         kr55_buses_process_mask(&ctx->buses, &bus[i], bus_need);
     }
 
-    if (mixer_centred(&ctx->mixer)) {
+    /* A centred dry mix can share one coefficient for both channels, but an
+     * active reverb send is a stereo path (the wet return is rendered per
+     * channel), so it always takes the stereo mixer. */
+    if ((ctx->fx_active == 0u) && mixer_centred(&ctx->mixer)) {
         render_block_centred(ctx, bus, stereo_out, frames);
     } else {
         render_block_stereo(ctx, bus, stereo_out, frames);
@@ -306,8 +387,10 @@ void krypton_process(krypton_context handle, int16_t *stereo_out, size_t frames)
     bus_need = context_bus_need(ctx, &active);
 
     /* No voice is active and the sequencer cannot start one mid-buffer, so
-     * the whole call is silence. Skip the per-sample work entirely. */
-    if ((active == 0u) && (ctx->sequencer.running == 0u)) {
+     * the whole call is silence. Skip the per-sample work entirely. An active
+     * reverb send still has a tail to render, so it keeps the full path. */
+    if ((active == 0u) && (ctx->sequencer.running == 0u) &&
+        (ctx->fx_active == 0u)) {
         clear_stereo(stereo_out, frames);
         return;
     }

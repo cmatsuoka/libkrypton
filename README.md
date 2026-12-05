@@ -50,12 +50,18 @@ feature is included when `KRYPTON_OUTPUT_LIMITER` is defined; the Makefile
 defines it by default. Remove that definition from the Makefile to build the
 plain hard clamp. The one guard bit is present either way.
 
+A stereo send reverb is also compiled in by default. It is included when
+`KRYPTON_FX_REVERB` is defined; the Makefile defines it by default. Remove that
+definition from the Makefile to build the plain dry library — the reverb
+control API stays available, but the effect never renders. The sends default
+to zero, so the factory mix is unchanged until a host raises one.
+
 `krypton_test` modes include `--api` (every public entry point, the MIDI note
 map, range clamping, reset-to-default and the pattern view), `--instruments`
 (every voice rendered and measured), `--rhythms` (all 48 main patterns plus
-intros/fill-ins decoded step-for-step) and `--panel` (the combination rules,
-beat priority and the two-lamp state machine). See `docs/validation.md` for
-what the numbers mean.
+intros/fill-ins decoded step-for-step), `--panel` (the combination rules,
+beat priority and the two-lamp state machine) and `--reverb` (the send bus and
+its controls). See `docs/validation.md` for what the numbers mean.
 
 ## Quick start
 
