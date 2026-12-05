@@ -631,6 +631,7 @@ listed by `make check`.
 | 22 | ROM bits 6/7 have only the four 4052 pairings (High Conga + Rimshot, High Conga + Cowbell, High Conga + Claves, Rimshot + Cowbell); the other two pairings do not exist. | service schematic, trigger matrix | `kr55_pattern_step_voices_route()`; ROM cross-check | Yes |
 | 23 | The three A/B/C variation switches are a mechanical right-to-left (C → B → A) break-before-make +5V priority chain, so simultaneous presses give C over B over A (A+B plays B). | Electric Druid | `resolve_variation_arg()` in `src/kr55.c` | Yes |
 | 24 | While an intro or fill-in plays, the control logic forces A10-A9 to `00` regardless of the held bank, until the bar line resets. | Electric Druid | intro/fill playback reads the group's bank-0 figures independently of the latched bank (`active_for_step()`, `step_source()`) | Yes |
+| 25 | The pattern view reports the playhead (`running`, `phase`, `step`, `step_length`) and the Intro/Fill-in lamps in the same snapshot as the grid, so a UI needs one call. | this change | `krypton_get_pattern_view()`; `krypton_test --api` | Yes |
 
 Note a: under a forced 3/4 or 6/8 meter (the only case where a stored 16-step
 intro/fill-in half is longer than one measure), a bank-0 half plays its first

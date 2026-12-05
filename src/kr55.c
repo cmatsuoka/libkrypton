@@ -832,6 +832,34 @@ int krypton_get_pattern_view(const krypton_context handle,
     view->intro_available = (ctx->sequencer.intro != 0) ? 1u : 0u;
     view->fill_available = (ctx->sequencer.fill != 0) ? 1u : 0u;
 
+    /* The playhead is read from the sequencer in the same snapshot, so a host
+     * marks the grid and the lamps without a second call. In MAIN mode the
+     * step indexes step_voices directly, including the bank 0 intro/fill-in
+     * cycle; during a transient intro or fill it indexes that figure. */
+    view->running = ctx->sequencer.running;
+    if (view->running == 0u) {
+        /* An intro or fill that stops because no main pattern follows leaves
+         * the internal mode on its transient value; a stopped view always
+         * reports the main cycle. */
+        view->phase = KRYPTON_PLAY_MAIN;
+    } else {
+        switch (ctx->sequencer.mode) {
+        case KR55_MODE_INTRO:
+            view->phase = KRYPTON_PLAY_INTRO;
+            break;
+        case KR55_MODE_FILL:
+            view->phase = KRYPTON_PLAY_FILL;
+            break;
+        case KR55_MODE_MAIN:
+        default:
+            view->phase = KRYPTON_PLAY_MAIN;
+            break;
+        }
+    }
+    view->step = ctx->sequencer.step;
+    view->step_length = ctx->sequencer.active_steps;
+    view->lamps = ctx->sequencer.lamps;
+
     for (step = 0u; step < (unsigned int)KRYPTON_PATTERN_MAX_STEPS; step++) {
         if (step < (unsigned int)view->step_count) {
             view->step_voices[step] = kr55_pattern_step_voices_at(

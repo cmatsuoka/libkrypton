@@ -29,7 +29,7 @@ extern "C" {
 /* Library version. major/minor/patch are packed as 0x00MMmmpp.
  * The plain integer constant keeps KRYPTON_VERSION_NUMBER usable in #if. */
 #define KRYPTON_VERSION_MAJOR 0
-#define KRYPTON_VERSION_MINOR 1
+#define KRYPTON_VERSION_MINOR 2
 #define KRYPTON_VERSION_PATCH 0
 #define KRYPTON_VERSION_NUMBER \
     ((KRYPTON_VERSION_MAJOR << 16) | (KRYPTON_VERSION_MINOR << 8) | \
@@ -325,8 +325,21 @@ int krypton_running(const krypton_context ctx);
  * 4/4 patterns. A pattern view always leaves room for this many steps. */
 #define KRYPTON_PATTERN_MAX_STEPS 32
 
-/* A read-only view of the selected rhythm pattern, for host UIs. It is a
- * snapshot: the sequencer may fire steps while it is read. */
+/* Which figure the sequencer is playing, as reported by the pattern view.
+ * KRYPTON_PLAY_MAIN means the selected cycle: in step_voices terms the
+ * playhead indexes the grid directly. KRYPTON_PLAY_INTRO and KRYPTON_PLAY_FILL
+ * mean a transient intro or fill-in figure; the playhead then indexes that
+ * figure, whose grid this view does not carry, so a host showing the main
+ * grid should hide the marker or show the phase instead. */
+typedef enum {
+    KRYPTON_PLAY_MAIN = 0,
+    KRYPTON_PLAY_INTRO,
+    KRYPTON_PLAY_FILL,
+    KRYPTON_PLAY_PHASE_COUNT = 3
+} krypton_play_phase;
+
+/* A read-only view of the selected rhythm pattern and the playhead, for host
+ * UIs. It is a snapshot: the sequencer may fire steps while it is read. */
 struct krypton_pattern_view {
     krypton_rhythm_group group;    /* selected front-panel group */
     krypton_variation variation;   /* selected A/B/C bank or VARIATION_NONE */
@@ -346,6 +359,20 @@ struct krypton_pattern_view {
     unsigned int intro_available;
     unsigned int fill_available;
 
+    /* Playhead. Non-zero while the sequencer clock runs. `step` is the
+     * current step of the figure named by `phase`, zero-based; `step_length`
+     * is that figure's length in steps. While stopped `phase` is
+     * KRYPTON_PLAY_MAIN, the playhead rests at zero and is not meaningful
+     * until the next start. */
+    unsigned int running;
+    krypton_play_phase phase;
+    unsigned int step;
+    unsigned int step_length;
+
+    /* The Intro/Fill-in lamps, the same KRYPTON_LAMP_* bits that
+     * krypton_intro_fill_lamps() returns. */
+    unsigned int lamps;
+
     /* The complete grid: for each step, one bit per voice the step fires.
      * Step s lives in step_voices[s], voice v's bit is
      * (1u << (krypton_instr)v); the KRYPTON_INSTR_* values enumerate the
@@ -353,10 +380,12 @@ struct krypton_pattern_view {
     uint32_t step_voices[KRYPTON_PATTERN_MAX_STEPS];
 };
 
-/* Fill `view` with the selected pattern's state. Returns 1 on success and 0
- * when `ctx` or `view` is null; a null context leaves `view` untouched. A
- * selected group/variation without a stored pattern yields step_count 0 and a
- * zeroed grid rather than an error. */
+/* Fill `view` with the selected pattern's state and the current playhead.
+ * Returns 1 on success and 0 when `ctx` or `view` is null; a null context
+ * leaves `view` untouched. A selected group/variation without a stored
+ * pattern yields step_count 0 and a zeroed grid rather than an error. The
+ * playhead fields mirror the sequencer at the moment of the call, so a host
+ * can paint the grid and mark the playing step from this one snapshot. */
 int krypton_get_pattern_view(const krypton_context ctx,
                              struct krypton_pattern_view *view);
 

@@ -3768,6 +3768,7 @@ static int command_intro_fill(const char *path)
     int16_t *buffer;
     krypton_context ctx;
     struct kr55_context_s *internal;
+    struct krypton_pattern_view view;
     size_t row;
     size_t i;
     int before;
@@ -3956,6 +3957,9 @@ static int command_intro_fill(const char *path)
     tick_steps(internal, 16u);
     if ((krypton_running(ctx) != 0) || (internal->sequencer.active != 0)) {
         fail("an intro with no main pattern did not stop cleanly");
+    } else if ((krypton_get_pattern_view(ctx, &view) != 1) ||
+               (view.running != 0u) || (view.phase != KRYPTON_PLAY_MAIN)) {
+        fail("a stopped intro view still reports a transient phase");
     } else {
         ok("an intro with no main pattern stops cleanly");
     }
@@ -4086,7 +4090,7 @@ static int command_api(void)
     int before = failures;
 
     /* Version and count constants. */
-    if ((KRYPTON_VERSION_NUMBER != 0x000100u) ||
+    if ((KRYPTON_VERSION_NUMBER != 0x000200u) ||
         (KRYPTON_INSTR_COUNT != 12) || (KRYPTON_VOLUME_GROUP_COUNT != 6) ||
         (KRYPTON_RHYTHM_GROUP_COUNT != 16) || (KRYPTON_VARIATION_COUNT != 3) ||
         (KRYPTON_SWING_MODE_COUNT != 2) || (KRYPTON_PATTERN_MAX_STEPS != 32) ||
@@ -4571,6 +4575,12 @@ static int command_api(void)
         (krypton_intro_fill_lamps(ctx) != KRYPTON_LAMP_INTRO)) {
         fail("a stopped sequencer is not stopped or lacks the intro lamp");
     }
+    if ((krypton_get_pattern_view(ctx, &view) != 1) ||
+        (view.running != 0u) || (view.phase != KRYPTON_PLAY_MAIN)) {
+        fail("a stopped pattern view does not report a stopped playhead");
+    } else {
+        ok("a stopped pattern view reports a stopped playhead");
+    }
     krypton_start(ctx);
     tick_steps(ctx, 3u);
     krypton_start(ctx);
@@ -4579,6 +4589,15 @@ static int command_api(void)
     } else {
         ok("restarting the sequencer returns to the first step");
     }
+    if ((krypton_get_pattern_view(ctx, &view) != 1) ||
+        (view.running == 0u) || (view.phase != KRYPTON_PLAY_MAIN) ||
+        (view.step != internal->sequencer.step) ||
+        (view.step_length != view.step_count) ||
+        (view.lamps != krypton_intro_fill_lamps(ctx))) {
+        fail("the pattern view does not report the running playhead");
+    } else {
+        ok("the pattern view reports the running playhead and lamps");
+    }
     tick_steps(ctx, 3u);
     krypton_set_variation(ctx, KRYPTON_VARIATION_C);
     if ((internal->sequencer.variation != (uint8_t)KRYPTON_VARIATION_C) ||
@@ -4586,6 +4605,13 @@ static int command_api(void)
         fail("the variation switch restarted the playhead");
     } else {
         ok("the variation switch changes banks without restarting");
+    }
+    if ((krypton_get_pattern_view(ctx, &view) != 1) ||
+        (view.phase != KRYPTON_PLAY_MAIN) || (view.step != 3u) ||
+        (view.step_length != view.step_count)) {
+        fail("the pattern view playhead did not follow the bank switch");
+    } else {
+        ok("the pattern view playhead follows the bank switch");
     }
     if (krypton_intro_fill_lamps(ctx) != KRYPTON_LAMP_FILL_IN) {
         fail("a running main pattern does not show the fill-in lamp");
@@ -4604,6 +4630,14 @@ static int command_api(void)
         fail("krypton_intro_fill() while stopped did not run the intro");
     } else {
         ok("krypton_intro_fill() while stopped runs the intro");
+    }
+    if ((krypton_get_pattern_view(ctx, &view) != 1) ||
+        (view.running == 0u) || (view.phase != KRYPTON_PLAY_INTRO) ||
+        (view.step != internal->sequencer.step) ||
+        (view.step_length != internal->sequencer.active_steps)) {
+        fail("the pattern view does not report the intro playhead");
+    } else {
+        ok("the pattern view reports the intro playhead");
     }
     krypton_intro_fill(ctx);
     krypton_process(ctx, buf, frames);

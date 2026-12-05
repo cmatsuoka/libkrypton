@@ -367,6 +367,13 @@ stored.
 ```c
 #define KRYPTON_PATTERN_MAX_STEPS 32
 
+typedef enum {
+    KRYPTON_PLAY_MAIN = 0,
+    KRYPTON_PLAY_INTRO,
+    KRYPTON_PLAY_FILL,
+    KRYPTON_PLAY_PHASE_COUNT = 3
+} krypton_play_phase;
+
 struct krypton_pattern_view {
     krypton_rhythm_group group;
     krypton_variation variation;
@@ -374,6 +381,11 @@ struct krypton_pattern_view {
     unsigned int beats_per_measure;  /* 3, 4 or 5 */
     unsigned int intro_available;
     unsigned int fill_available;
+    unsigned int running;            /* non-zero while the clock runs */
+    krypton_play_phase phase;        /* MAIN, INTRO or FILL */
+    unsigned int step;               /* current step in the playing figure */
+    unsigned int step_length;        /* steps in the playing figure */
+    unsigned int lamps;              /* KRYPTON_LAMP_* bitmask */
     uint32_t step_voices[KRYPTON_PATTERN_MAX_STEPS];
 };
 
@@ -399,3 +411,16 @@ throughout 5/4). The call returns 1 when `view` was filled and 0 when `ctx` or `
 is null (a null context also leaves `view` untouched). The snapshot is not
 atomic against a running sequencer; hosts wanting a stable view can read it
 while stopped or after `krypton_stop()`.
+
+The same snapshot carries the playhead, so a host can paint the grid and mark
+the playing step with one call. `running` is non-zero while the clock
+advances. `phase` says which figure `step` indexes: `KRYPTON_PLAY_MAIN` is the
+selected cycle, so `step` indexes `step_voices[]` directly (including the
+bank 0 intro/fill-in loop); `KRYPTON_PLAY_INTRO` and `KRYPTON_PLAY_FILL` are a
+transient intro or fill-in figure, so `step` indexes that figure instead and a
+host showing the main grid should hide the marker. `step_length` is the length
+of the figure in `phase`; it equals `step_count` in the main phase and the
+figure's own length during an intro or fill. While stopped, `running` is zero,
+`phase` is `KRYPTON_PLAY_MAIN` and `step` rests at zero until the next start.
+`lamps` carries the same `KRYPTON_LAMP_*` bits as
+`krypton_intro_fill_lamps()`, folded in so a UI needs only this one call.
