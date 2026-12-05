@@ -26,7 +26,7 @@ as a capture artifact rather than chased in the model.
 
 - sample rate: 44100 Hz
 - reference set: mono, 16-bit, full natural tails
-- reference sources: the Korg Rhythm 55 preset beatbox set for most voices,
+- reference sources: the Ed Vargo samples for most voices,
   the Electric Druid one-shots for the high conga and tom-tom, and the
   Concrete Collage recordings as the second reference for the low conga, bass
   tom and tom-tom
@@ -99,8 +99,8 @@ The high conga and tom-tom rows use their Electric Druid one-shots. The high
 conga is essentially identical on every metric. The tom-tom's raw T20 is the
 capture's broadband click rather than a body measurement; its body decay agrees
 with the bass tom and its octave-band split matches the capture (see
-[Toms](#toms)). The low conga and bass tom rows record the Korg Rhythm 55
-preset beatbox set; the Concrete Collage comparison in [Second reference set:
+[Toms](#toms)). The low conga and bass tom rows record the Ed Vargo samples;
+the Concrete Collage comparison in [Second reference set:
 low conga, bass tom and
 tom-tom](#second-reference-set-low-conga-bass-tom-and-tom-tom) supersedes them.
 
@@ -190,8 +190,8 @@ capture artifact rather than instrument content (see
 The low conga is now calibrated to the Concrete capture: it sweeps
 147.0 → 131.5 Hz (reference 147.5 → 131.0 Hz) with T20/T40 150/310 ms and a
 360 ms end, inside the ±15 % tolerance and within a few milliseconds of the
-155/310/355 ms targets, with negligible energy above 800 Hz. The earlier Korg
-Rhythm 55 preset-beatbox 190.5 → 183 Hz sweep is superseded (see [Second
+155/310/355 ms targets, with negligible energy above 800 Hz. The earlier Ed
+Vargo 190.5 → 183 Hz sweep is superseded (see [Second
 reference set: low conga, bass tom and
 tom-tom](#second-reference-set-low-conga-bass-tom-and-tom-tom)).
 
@@ -206,8 +206,8 @@ Concrete low-tom capture. It sweeps 157.5 → 106.5 Hz by the harness method (th
 underlying body runs 160 → 121 Hz), with T20/T40 114/236 ms and a 344 ms end
 against the capture's 120/252/366 ms; the envelope distance is 2.31 dB and the
 1/3-octave L1 0.088. The harness end pitch is pulled down by the matched
-red-noise bed rather than by the body. The earlier Korg Rhythm 55
-preset-beatbox 147.0 → 128.5 Hz sweep is superseded (see [Second reference set:
+red-noise bed rather than by the body. The earlier Ed Vargo
+147.0 → 128.5 Hz sweep is superseded (see [Second reference set:
 low conga, bass tom and
 tom-tom](#second-reference-set-low-conga-bass-tom-and-tom-tom)).
 
@@ -296,7 +296,7 @@ clamping, group forwarding and reset defaults.
 
 ### Spectrograms
 
-The [full instrument comparison sheet](all_instruments.png) shows each voice as
+The [full instrument comparison sheet](all_instruments.jpg) shows each voice as
 a row: the reference one-shot on the left and libkrypton render on the
 right. Both panels are onset-aligned and peak-normalized, and share a
 per-voice window (the longer audible extent plus 50 ms, capped at 2 s), so only
@@ -363,7 +363,7 @@ in [instruments.md](instruments.md#circuit-fidelity-notes).
 The low conga, bass tom and tom-tom are checked against the Concrete Collage
 capture set. This is an independent second reference, recorded through
 different outboard gear, so the absolute level and the brightness/capture noise
-differ from the Korg Rhythm 55 preset beatbox set; the comparison deliberately
+differ from the Ed Vargo samples; the comparison deliberately
 ignores level. The low conga and bass tom use the Concrete set as their
 calibration reference, and the tom-tom is compared against the Concrete high
 tom while still following its Electric Druid capture. Where a row conflicts

@@ -45,8 +45,8 @@
 
 ## Sample sets
 
-- **Korg Rhythm 55 preset beatbox sample set** -
-  Mono, normalized, 44.1 kHz WAV one-shots of the ten voices
+- **Ed Vargo samples** - the Korg Rhythm 55 preset beatbox set: mono,
+  normalized, 44.1 kHz WAV one-shots of the ten voices
   (kick, snare, open and closed hi-hat, cowbell, tom, cymbal, claves,
   rimshot and conga), used for the voice measurements and the A/B
   validation. Collected by **Ed Vargo, October 1995**.
