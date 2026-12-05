@@ -56,12 +56,11 @@ render through an audio-callback style function, write a WAV.
 ## Layout
 
 ```
-include/krypton.h      public API
-src/                   the library: context, buses, DSP, engines, voices,
-                       pattern sequencer, mixer, tables
-examples/play_rhythm.c example host (includes only the public header)
-test/                  krypton_test harness
-tools/                 sine-table generator, pattern validation tooling
-docs/                  api.md, instruments.md, rhythms.md, validation.md,
-                       references.md
+include/krypton.h       public API
+src/                    the library: context, buses, DSP, engines, voices,
+                        pattern sequencer, mixer, tables
+examples/play_rhythm.c  example host (includes only the public header)
+test/                   krypton_test harness
+tools/                  sine-table generator, pattern validation tooling
+docs/                   assorted library documentation
 ```

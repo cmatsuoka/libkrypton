@@ -65,15 +65,25 @@ as a capture artifact rather than chased in the model.
   larger. The snare number is averaged over 10–130 ms, where both sides are
   above the noise floor.
 
-### Validation
+### Envelope and spectral summary
 
-#### Envelope and spectral summary
+Ranked by the two distance metrics below, the closest matches are the claves
+(L1 0.004, envelope 0.86 dB), the high conga (0.009, 1.12 dB), the rimshot
+(0.044, 0.87 dB), the bass drum (0.070, 1.58 dB) and the low conga against its
+second-reference capture (0.071, 0.89 dB), with the cowbell (0.082, 3.05 dB)
+and the bass tom against its second-reference capture (0.088, 2.31 dB) close
+behind. The metallic voices carry the largest spectral distances — the cymbal
+0.186, the closed hat 0.278, the open hat 0.297 — and then the snare at 0.302,
+most of which is the capture's low-frequency pedestal rather than wrong noise
+color. The tom-tom is the clear outlier (0.768 against its Electric Druid
+capture, and 0.548 but a 9.31 dB envelope distance against the
+second-reference high tom), because its two-mode body and trigger click are
+not reproduced.
 
 | Voice | Peak/centroid (Hz) sample / lib | T20 ms sample / lib | T40 ms sample / lib | Audible end ms sample / lib | Env dB | Spec L1 |
 |---|---:|---:|---:|---:|---:|---:|
 | Bass drum | 54 / 54 (peak) | 124 / 104 | 239 / 224 | 364 / 394 | 1.58 | 0.070 |
 | Snare | 1349 / 1611 (centroid) | 76 / 75 | 126 / 129 | 210 / 211 | 3.59 | 0.302 |
-| Low conga | 192 / 190 (centroid) | 106 / 99 | 226 / 205 | 333 / 373 | 2.89 | 0.096 |
 | High conga | 192 / 191 (centroid) | 108 / 107 | 231 / 231 | 281 / 283 | 1.12 | 0.009 |
 | Cowbell | 3721 / 3684 (centroid) | 82 / 81 | 150 / 137 | 202 / 215 | 3.05 | 0.082 |
 | Rimshot | 553 / 520 (centroid) | 12 / 12 | 20 / 20 | 33 / 34 | 0.87 | 0.044 |
@@ -81,28 +91,19 @@ as a capture artifact rather than chased in the model.
 | Cymbal | — | 150 / 151 | 451 / 500 | 1057 / 1157 | 3.68 | 0.186 |
 | Closed hat | — | 60 / 61 | 92 / 85 | 107 / 99 | 1.27 | 0.278 |
 | Open hat | — | 225 / 239 | 275 / 277 | 303 / 321 | 1.19 | 0.297 |
-| Tom (bass) | 194 / 163 (centroid) | 157 / 151 | 341 / 345 | 462 / 466 | 0.92 | 0.072 |
 | Tom-tom | 592 / 494 (centroid) | 44 / 117 | 351 / 299 | 710 / 726 | 3.27 | 0.768 |
 
-The bass-drum peak is the first-50 ms FFT peak in 30 Hz–5 kHz; its T20/T40 use
-the 5 ms envelope described above. The library T20, T40 and audible-end values
-are the current `krypton_test --instruments` output; Env dB and Spec L1 come
-from the reference analysis. The snare,
-cowbell, rimshot, claves and tom are broadband/multi-tone voices, so their
-centroid is the meaningful figure rather than a single noise peak. The metallic
-rows carry the full six-frequency metallic grid
-(8164/8320/8685/9576/11834/14659 Hz). The open hat's T20 is the same-method RMS
-value; a waveform-peak reference reads 184 ms. Its T40 is reported for the
-record but not gated by the test, because the capture's trim sets it.
-
-The high conga and tom-tom rows use their Electric Druid one-shots. The high
-conga is essentially identical on every metric. The tom-tom's raw T20 is the
-capture's broadband click rather than a body measurement; its body decay agrees
-with the bass tom and its octave-band split matches the capture (see
-[Toms](#toms)). The low conga and bass tom rows record the Ed Vargo samples;
-the Concrete Collage comparison in [Second reference set:
-low conga, bass tom and
-tom-tom](#second-reference-set-low-conga-bass-tom-and-tom-tom) supersedes them.
+The reference rows use the Ed Vargo samples, except the high conga and tom-tom
+rows, which use their Electric Druid one-shots; the low conga and bass tom are
+compared and calibrated against the second reference set below. The superseded
+Ed Vargo comparisons for those two voices read Env 2.89 dB / L1 0.096 (low
+conga) and 0.92 dB / 0.072 (bass tom). The bass-drum peak is the first-50 ms
+FFT peak in 30 Hz–5 kHz; its T20/T40 use the 5 ms envelope described above.
+The library T20, T40 and audible-end values are the current
+`krypton_test --instruments` output; Env dB and Spec L1 come from the
+reference analysis. The snare, cowbell, rimshot, claves and tom-tom are
+broadband/multi-tone voices, so their centroid is the meaningful figure rather
+than a single noise peak.
 
 The gated comparisons use a per-instrument tolerance because the short voices
 are dominated by window resolution and the captures are unit-specific. The
@@ -114,7 +115,7 @@ duration; the short voices (rimshot, claves) use absolute windows of a few
 milliseconds; and the open hat gates T20 and duration only, because the
 capture's trim sets T40.
 
-#### Octave bands
+### Octave bands
 
 **Snare**
 
@@ -171,7 +172,7 @@ shares only slightly low; the 1/3-octave spectral distance is 0.044.
 
 Both sides are essentially a 2450 Hz line plus the small third harmonic.
 
-#### Snare time-domain asymmetry
+### Snare time-domain asymmetry
 
 | Window | Sample | Library |
 |---|---:|---:|
@@ -182,97 +183,58 @@ The reference is positive-lobe dominant through the decay. The library follows
 the same sign and is within about 1.7 dB per 5 ms window. After roughly
 150 ms the reference becomes a one-sided positive pedestal; the library's tail
 stays symmetric and then falls silent. That late pedestal is treated as a
-capture artifact rather than instrument content (see
-[Instrument discrepancies](#instrument-discrepancies)).
+capture artifact rather than instrument content (see the snare in
+[Per-voice results](#per-voice-results)).
 
-#### Congas
-
-The low conga is now calibrated to the Concrete capture: it sweeps
-147.0 → 131.5 Hz (reference 147.5 → 131.0 Hz) with T20/T40 150/310 ms and a
-360 ms end, inside the ±15 % tolerance and within a few milliseconds of the
-155/310/355 ms targets, with negligible energy above 800 Hz. The earlier Ed
-Vargo 190.5 → 183 Hz sweep is superseded (see [Second
-reference set: low conga, bass tom and
-tom-tom](#second-reference-set-low-conga-bass-tom-and-tom-tom)).
-
-The high conga sweeps 172.5 → 166.5 Hz (capture 173.5 → 166.5 Hz), has a
-99.9/0.1 % octave split (0–200 / 200–800 Hz) on both sides, and a brighter
-onset giving a 0.5 % centroid difference; it is inside 5 % on every metric.
-
-#### Toms
-
-The bass tom is now the shared tom generator tuned lower and calibrated to the
-Concrete low-tom capture. It sweeps 157.5 → 106.5 Hz by the harness method (the
-underlying body runs 160 → 121 Hz), with T20/T40 114/236 ms and a 344 ms end
-against the capture's 120/252/366 ms; the envelope distance is 2.31 dB and the
-1/3-octave L1 0.088. The harness end pitch is pulled down by the matched
-red-noise bed rather than by the body. The earlier Ed Vargo
-147.0 → 128.5 Hz sweep is superseded (see [Second reference set:
-low conga, bass tom and
-tom-tom](#second-reference-set-low-conga-bass-tom-and-tom-tom)).
-
-The tom-tom is a two-mode ring whose ~200 Hz ridge bends down; the render
-tracks 226 → 210 → 205 → 183 Hz. Its octave split is 27.6/72.1/0.2 % against
-24.8/75.0/0.2 %, and the >1 kHz share is 0.470 % against 0.454 %; start and
-settled pitch, the end, and the 200–800 Hz and >1 kHz shares agree within 5 %
-(the 0–200 Hz share is 11.3 % high). The remaining gaps are the capture's
-broadband click and ~280–320 Hz modes.
-
-#### Mixer and hat interaction
-
-`krypton_test --mixer` checks that each panel group fader controls only its own
-voices, that the master is monotonic and linear, that a loud multi-voice render
-saturates without wrapping, and that the mono mix is duplicated to both output
-channels. `krypton_test --hats` checks the closed/open interaction.
-`krypton_test --reverb` checks the send bus: the default zero sends, the dry
-path when nothing sends, the wet return when a send is raised, and the send
-clamping, group forwarding and reset defaults.
-
-### Analysis
+### Per-voice results
 
 - **Bass drum**: both sides are dominated by the 54–60 Hz body. The library's
   spectral distance is 0.070 and the centroid matches (56 Hz over the first
   50 ms). The rendered tail is slightly longer at the −70 dB point (394 vs
-  364 ms), the only material envelope difference.
-- **Snare body**: the tuned body sits at the expected 248 → 237 Hz. The
-  200–800 Hz share (the body) is about three points above the sample, and the
-  800 Hz–3 kHz share differs by 1.5 points.
-- **Snare rattle**: the 3–8 kHz share matches (19.8 % vs 19.6 %). The reference
-  noise plateau lasts through about 70 ms and then accelerates; the render
-  reproduces both the plateau and the measured T20/T40 (75/129 ms against
-  76/126 ms).
-- **Snare low band**: the sample carries about 2.9 % of its energy below 200 Hz,
-  most of it in the last ~60 ms where the waveform becomes a small positive DC
-  pedestal. The library has 0.6 %; this is recorded as a known delta.
-- **Snare air band**: the library has 8.2 % above 8 kHz against the sample's
-  7.4 %, a small excess in the noise edge.
+  364 ms, inside the ±15 % tolerance), the only material envelope difference.
+- **Snare**: the tuned body sits at the expected 248 → 237 Hz; the 200–800 Hz
+  share (the body) is about three points above the sample and the
+  800 Hz–3 kHz share differs by 1.5 points, while the rattle's 3–8 kHz share
+  matches (19.8 % vs 19.6 %) and both the reference noise plateau and its
+  later acceleration are reproduced (T20/T40 75/129 ms against 76/126 ms,
+  inside the ±5 % duration tolerance). Two known deltas remain: the library
+  carries 8.2 % above 8 kHz against the sample's 7.4 %, a small excess in the
+  noise edge; and the sample holds about 2.9 % of its energy below 200 Hz,
+  most of it in the final ~60 ms where the waveform becomes a small positive
+  DC pedestal at about −50 dBFS (the library has 0.6 %). The pedestal is a
+  capture artifact, not modeled, and it is the largest remaining time-domain
+  difference; with the narrow body line it accounts for most of the snare's
+  1/3-octave L1 of 0.302, while the octave-band table is otherwise close.
 - **Cowbell**: the 716/3826 Hz fundamentals, the 3110/4542 Hz sum and
   difference and the 2148/11480 Hz third harmonics are present. The
-  1/3-octave L1 is 0.082 and the centroid is close (3684 vs 3721 Hz). T20
-  matches (82 ms on both); T40 is shorter and the audible end longer than the
-  capture (137/215 vs 150/202 ms), because the reference's T20→T40 segment is
-  slower and its final drop steeper than the render's release shape.
+  1/3-octave L1 is 0.082 and the centroid is close (3684 vs 3721 Hz); T20
+  matches (82 ms on both). Tail shape is the remaining difference: T40 is
+  13 ms early and the audible end 13 ms late (137/215 vs 150/202 ms), because
+  the reference's T20→T40 segment is slower and its final drop steeper than
+  the render's release shape.
 - **Rimshot**: the 484 Hz body, the clipped 1452/2420/3388 Hz odd harmonics
-  and the low-level high-frequency metallic tail are present. The spectral L1 is
-  0.044 and the centroid is close (520 vs 553 Hz). T20/T40 and the audible end
-  match within 2 ms (12/20/34 ms against 12/20/33 ms). The remaining delta is a
-  slightly low 3–8 kHz and air share; the capture's ≈2.5 % flat fifth/seventh
-  partials are a recorded difference.
+  and the low-level high-frequency metallic tail are present. The spectral L1
+  is 0.044 and the centroid is close (520 vs 553 Hz); T20/T40 and the audible
+  end match within 2 ms (12/20/34 ms against 12/20/33 ms). The remaining
+  delta is spectral: the library's 800 Hz–3 kHz share is slightly low and its
+  3–8 kHz/air share is about 3× lower than the capture, whose ≈2.5 % flat
+  fifth/seventh partials are a recorded difference.
 - **Claves**: the 2450 Hz line and its small 7350 Hz third harmonic match
   closely; the spectral L1 is 0.004 and the centroid differs by only 28 Hz.
-  T20/T40 are 8/11 ms against 8/10 ms and the end is 16 vs 17 ms.
-- **Cymbal**: the six-frequency metallic grid (8164/8320/8685/9576/11834/14659 Hz)
-  and the 17485 Hz sum are intact. The 1/3-octave L1 is 0.186. Over the reference
-  window the octave bands are 0.0/0.0/0.1/1.6/98.3 % against
-  0.0/0.0/0.1/4.3/95.6 %, so the 3–8 kHz share is lower and the air band
-  higher. T20/T40/end are 151/500/1157 ms against 150/451/1057 ms. The
-  2.5–6 kHz noise density matches the capture
-  (200–800 Hz RMS 0.00129 vs 0.00119; 800 Hz–2 kHz 0.00171 vs 0.00161); the
-  audible end is about 100 ms longer.
+  T20/T40 are 8/11 ms against 8/10 ms and the end is 16 vs 17 ms, all inside
+  the short-voice window resolution.
+- **Cymbal**: the six-frequency metallic grid
+  (8164/8320/8685/9576/11834/14659 Hz) and the 17485 Hz sum are intact. The
+  1/3-octave L1 is 0.186; the octave bands are 0.0/0.0/0.1/1.6/98.3 % against
+  the capture's 0.0/0.0/0.1/4.3/95.6 %, so the 3–8 kHz share is about 2.5
+  points low and the air band about 3 points high, while the sub-6 kHz noise
+  density matches the capture (200–800 Hz RMS 0.00129 vs 0.00119; 800 Hz–2 kHz
+  0.00171 vs 0.00161). T20/T40/end are 151/500/1157 ms against 150/451/1057
+  ms; the audible end is about 100 ms longer.
 - **Closed hat**: the grid and the high flatness match the capture closely.
   Octave bands are 0.0/0.0/0.1/5.5/94.4 % against 0.0/0.0/0.1/5.2/94.7 %.
-  T20/T40/end are 61/85/99 ms against 60/92/107 ms. The 1/3-octave L1 is 0.278
-  and the 10 ms envelope distance 1.27 dB.
+  T20/T40/end are 61/85/99 ms against 60/92/107 ms; the 1/3-octave L1 is
+  0.278 and the 10 ms envelope distance 1.27 dB.
 - **Open hat**: the sustained plateau and dense texture match the capture.
   Octave bands are 0.0/0.0/0.1/5.4/94.5 % against 0.0/0.0/0.1/4.7/95.2 %.
   T20/T40/end are 239/277/321 ms against 225/275/303 ms; the T20 is the
@@ -281,18 +243,46 @@ clamping, group forwarding and reset defaults.
   high-pass holds the 300–500 Hz and 500–800 Hz bands within about 1 dB of
   the capture; without it the Ring1 difference products leave several dB of
   sub-800 Hz haze through the long plateau.
+- **Low conga**: calibrated to the Concrete capture (see the second reference
+  set below). It sweeps 147.0 → 131.5 Hz (reference 147.5 → 131.0 Hz; the
+  engine body itself is tuned 154 → 131 Hz, see
+  [instruments.md](instruments.md#conga-engine)) with
+  T20/T40 150/310 ms and a 360 ms end against the capture's 155/310/355 ms,
+  inside the ±15 % tolerance, with negligible energy above 800 Hz. The
+  envelope distance is 0.89 dB and the 1/3-octave L1 0.071, essentially
+  matched on every metric. The 50 ms centroid is lower than the capture
+  because the capture's outboard noise lifts its attack centroid; the body
+  and decay are the comparison targets.
 - **High conga**: both sides are a single low partial that sweeps from about
-  173 to 166 Hz, with essentially no energy above 800 Hz. The 1/3-octave L1 is
-  0.009 and the 10 ms envelope distance 1.12 dB. The capture has a short
-  mid/high onset click; the render's brighter attack brings the 50 ms centroid
-  to 191 Hz against 192 Hz (0.5 %) while T20/T40/end agree (107/231/283 ms
-  against 108/231/281 ms).
-- **Tom-tom**: the capture's energy sits almost entirely below 800 Hz
-  (24.8/75.0/0.2 % in 0–200 / 200–800 / 800 Hz–3 kHz); the render is
-  27.6/72.1/0.2 %. The >1 kHz share is 0.470 % against 0.454 %, and the
-  1/3-octave L1 is 0.77. The remaining 50 ms centroid gap (494 vs 592 Hz) is
-  the capture's bright broadband click and two-mode ring, not a single low
-  tone.
+  173 to 166 Hz (capture 173.5 → 166.5 Hz), with essentially no energy above
+  800 Hz (99.9/0.1 % octave split on both sides). The capture has a short
+  mid/high onset click; the render's brighter attack brings the 50 ms
+  centroid to 191 Hz against 192 Hz (0.5 %) while T20/T40/end agree
+  (107/231/283 ms against 108/231/281 ms). The 1/3-octave L1 is 0.009, the
+  10 ms envelope distance 1.12 dB, and it is inside 5 % on every metric. The
+  absolute pitch follows the recorded unit, so the library's pitch is
+  unit-specific rather than the schematic's nominal ratio.
+- **Bass tom**: the shared tom generator tuned lower and calibrated to the
+  Concrete low-tom capture (see the second reference set below). It sweeps
+  157.5 → 106.5 Hz in the second-reference pitch analysis (the
+  `krypton_test` window reads 157 → 112 Hz); the underlying body runs 160 →
+  121 Hz and settles near 121 Hz, so the measured end pitch is pulled down by
+  the matched red-noise bed rather than by the body. T20/T40 are 114/236 ms
+  and the end 344 ms against the capture's 120/252/366 ms; the envelope
+  distance is 2.31 dB and the 1/3-octave L1 0.088, close on the body. The
+  capture shows the same end-pitch tendency with a shallower noise floor.
+- **Tom-tom**: calibrated to the Electric Druid capture, a two-mode ring
+  whose ~200 Hz ridge bends down; the render tracks 226 → 210 → 205 → 183 Hz.
+  Its octave split is 27.6/72.1/0.2 % against 24.8/75.0/0.2 %, the >1 kHz
+  share is 0.470 % against 0.454 %, and the 1/3-octave L1 is 0.768. Start and
+  settled pitch, the end, and the 200–800 Hz and >1 kHz shares agree within
+  5 % (the 0–200 Hz share is 11.3 % high), and its body decay agrees with the
+  bass tom. The remaining gaps are the capture's two-mode ~280–320 Hz
+  partials and its fast broadband trigger click, which keep the 50 ms centroid
+  apart (494 vs 592 Hz); the capture's energy sits almost entirely below
+  800 Hz, not a single low tone. The quiet body also shortens T40 to 299 ms
+  against 351 ms; this residual is recorded rather than chased, and the
+  Concrete comparison is in the second reference set below.
 
 ### Spectrograms
 
@@ -319,45 +309,6 @@ because it matched the capture worse than the calibrated model. The per-voice
 circuit-to-model decisions, their reasoning, and the remaining open deltas are
 in [instruments.md](instruments.md#circuit-fidelity-notes).
 
-### Instrument discrepancies
-
-- **Snare low-frequency pedestal**: the reference's final ~60 ms is a positive,
-  nearly DC tail at about −50 dBFS. The library ends with a symmetric fade and
-  silence. This is the largest remaining time-domain difference and is treated
-  as a capture artifact, not modeled.
-- **Snare audible end**: the library's −70 dB point is about 1 ms later than
-  the sample's (211 vs 210 ms), and T20/T40 are within 5 %; all three envelope
-  marks are inside the ±5 % duration tolerance.
-- **Snare spectral distance**: the snare's 1/3-octave L1 is 0.302. Most of it
-  comes from the low-band pedestal and the narrow body line rather than from a
-  wrong noise color; the octave-band table and the 3–8 kHz share are close.
-- **Bass-drum tail**: the library's −70 dB point is about 30 ms later than the
-  sample's (394 vs 364 ms), also inside the ±15 % tolerance.
-- **Cowbell tail shape**: T40 is 13 ms early and the audible end is 13 ms late
-  against the reference. The capture's T20→T40 segment is slower and its final
-  drop steeper than the render's release shape; the T20, centroid and octave
-  bands match.
-- **Rimshot high band**: T20/T40 and the audible end match within 1 ms. The
-  remaining
-  difference is spectral: the library's 800 Hz–3 kHz share is slightly low and
-  its 3–8 kHz/air share is about 3× lower than the capture, despite the faint
-  metallic tail. The low-frequency and harmonic balance match.
-- **Claves**: T20 and the duration match; T40 is 1 ms late and the audible end
-  1 ms early, both inside the short-voice window resolution.
-- **Remaining metallic deltas**: the cymbal's 3–8 kHz share is about 2.5
-  points low and its 8–22 kHz share about 3 points high; the sub-6 kHz noise
-  density is close to the capture. The 1/3-octave L1 is 0.186.
-- **High conga pitch is unit-specific**: the Electric Druid capture measures
-  176→166 Hz, below the low conga, so the library's absolute pitch follows that
-  recorded unit rather than the nominal ratio.
-- **Tom-tom residual**: the octave-band split, low-frequency content and
-  red-noise bed follow the Electric Druid capture, and the 1/3-octave L1 is
-  0.77. The remaining differences are the capture's two-mode ~280–320 Hz
-  partials and its
-  fast broadband trigger click (the bed's own click is slower), which keep the
-  50 ms centroid apart; the quiet body also shortens T40 to 299 ms against
-  351 ms. This is recorded rather than chased.
-
 ## Second reference set: low conga, bass tom and tom-tom
 
 The low conga, bass tom and tom-tom are checked against the Concrete Collage
@@ -366,8 +317,7 @@ different outboard gear, so the absolute level and the brightness/capture noise
 differ from the Ed Vargo samples; the comparison deliberately
 ignores level. The low conga and bass tom use the Concrete set as their
 calibration reference, and the tom-tom is compared against the Concrete high
-tom while still following its Electric Druid capture. Where a row conflicts
-with [Instrument sounds](#instrument-sounds), this section supersedes it.
+tom while still following its Electric Druid capture.
 
 The metrics use the same definitions as the primary-reference report. The
 T20/T40 window is 5 ms for the low conga and 2 ms for both toms, matching the
@@ -382,25 +332,10 @@ for the captures.
 | Bass tom | 156.5→121.8 / 157.5→106.5 | 120 / 114 | 252 / 236 | 366 / 344 | 413 / 375 | 2.31 | 0.088 |
 | Tom-tom | 242.5→153.2 / 226.5→148.0 | 74 / 118 | 162 / 300 | 360 / 728 | 662 / 506 | 9.31 | 0.548 |
 
-- **Low conga** is essentially matched on every metric: the envelope distance
-  is under 1 dB, the 1/3-octave L1 is 0.071, and pitch, T20/T40 and end agree
-  within a few milliseconds. The 50 ms centroid is lower than the capture
-  because the capture's outboard noise lifts its attack centroid; the body and
-  decay are the comparison targets here.
-- **Bass tom** (the Concrete low-tom set) is close on the body: L1 0.088,
-  envelope 2.31 dB, start pitch and T20/T40/end within ~20 ms. The harness end
-  pitch of 106.5 Hz is pulled down by the now-matched red-noise bed, not by the
-  body (the body settles near 120 Hz); the capture shows the same tendency with
-  a shallower noise floor.
-- **Tom-tom** has not been reworked for the new set, so it still follows the
-  older Electric Druid capture: its body rings much longer than the Concrete
-  high tom (T40 300 vs 162 ms, end 728 vs 360 ms) and the envelope distance is
-  9.31 dB. It stays as-is at this checkpoint; the bass tom is the voice that
-  was converted to the shared tom generator.
-
-The low conga and bass tom are the accepted checkpoint voices. The tom-tom
-remains on its Electric Druid calibration pending a later pass; the high conga
-also stays on its Electric Druid one-shot and is not part of this checkpoint.
+The low conga and bass tom are the accepted checkpoint voices; the tom-tom
+was not reworked for this set and stays on its Electric Druid calibration
+pending a later pass, while the high conga also stays on its Electric Druid
+one-shot and is not part of this checkpoint.
 
 ## Rhythm patterns
 
@@ -415,98 +350,6 @@ hits the chart does not show and `missing` counts chart hits the
 library does not fire; `compared` is their sum plus `match`, so
 `accuracy` is the share of scored cells that agree.
 
-#### Main rhythms
-
-| Rhythm | Steps | compared | match | extra | missing | accuracy |
-|---|---:|---:|---:|---:|---:|---:|
-| 1A. Waltz | 24 | 12 | 12 | 0 | 0 | 100.0% |
-| 1B. Jazz Waltz | 24 | 15 | 15 | 0 | 0 | 100.0% |
-| 1C. Rock Waltz | 24 | 20 | 20 | 0 | 0 | 100.0% |
-| 2A. Ballad 1 | 24 | 18 | 18 | 0 | 0 | 100.0% |
-| 2B. Ballad 2 | 24 | 19 | 19 | 0 | 0 | 100.0% |
-| 2C. Ballad 3 | 24 | 19 | 19 | 0 | 0 | 100.0% |
-| 3A. 5/4 Beat 1 | 20 | 11 | 11 | 0 | 0 | 100.0% |
-| 3B. 5/4 Beat 2 | 20 | 31 | 31 | 0 | 0 | 100.0% |
-| 3C. 5/4 Beat 3 | 20 | 23 | 23 | 0 | 0 | 100.0% |
-| 4A. Mambo | 32 | 43 | 43 | 0 | 0 | 100.0% |
-| 4B. Rumba | 32 | 40 | 40 | 0 | 0 | 100.0% |
-| 4C. Beguine | 32 | 41 | 41 | 0 | 0 | 100.0% |
-| 5A. Pops 1 | 32 | 28 | 28 | 0 | 0 | 100.0% |
-| 5B. Pops 2 | 32 | 28 | 28 | 0 | 0 | 100.0% |
-| 5C. Pops 3 | 32 | 37 | 37 | 0 | 0 | 100.0% |
-| 6A. Rock 4 | 32 | 29 | 29 | 0 | 0 | 100.0% |
-| 6B. Rock 5 | 32 | 29 | 29 | 0 | 0 | 100.0% |
-| 6C. Rock 6 | 32 | 34 | 34 | 0 | 0 | 100.0% |
-| 7A. Rock 10 | 32 | 22 | 22 | 0 | 0 | 100.0% |
-| 7B. Rock 11 | 32 | 35 | 35 | 0 | 0 | 100.0% |
-| 7C. Rock 12 | 32 | 37 | 37 | 0 | 0 | 100.0% |
-| 8A. Disco 4 | 32 | 48 | 48 | 0 | 0 | 100.0% |
-| 8B. Disco 5 | 32 | 43 | 43 | 0 | 0 | 100.0% |
-| 8C. Disco 6 | 32 | 56 | 56 | 0 | 0 | 100.0% |
-| 9A. Fox Trot 1 | 32 | 18 | 18 | 0 | 0 | 100.0% |
-| 9B. Shuffle 2 | 32 | 28 | 28 | 0 | 0 | 100.0% |
-| 9C. March 3 | 32 | 32 | 32 | 0 | 0 | 100.0% |
-| 10A. Swing 1 | 32 | 20 | 20 | 0 | 0 | 100.0% |
-| 10B. Swing 2 | 32 | 26 | 26 | 0 | 0 | 100.0% |
-| 10C. Swing 3 | 32 | 24 | 24 | 0 | 0 | 100.0% |
-| 11A. Bossanova 1 | 32 | 29 | 29 | 0 | 0 | 100.0% |
-| 11B. Bossanova 2 | 32 | 33 | 33 | 0 | 0 | 100.0% |
-| 11C. Bossanova 3 | 32 | 50 | 50 | 0 | 0 | 100.0% |
-| 12A. Cha-Cha | 32 | 48 | 48 | 0 | 0 | 100.0% |
-| 12B. Samba | 32 | 47 | 47 | 0 | 0 | 100.0% |
-| 12C. Afro | 32 | 50 | 50 | 0 | 0 | 100.0% |
-| 13A. Enka | 32 | 26 | 26 | 0 | 0 | 100.0% |
-| 13B. Tango | 32 | 22 | 22 | 0 | 0 | 100.0% |
-| 13C. Habanera | 32 | 20 | 20 | 0 | 0 | 100.0% |
-| 14A. Rock 1 | 32 | 28 | 28 | 0 | 0 | 100.0% |
-| 14B. Rock 2 | 32 | 32 | 32 | 0 | 0 | 100.0% |
-| 14C. Rock 3 | 32 | 38 | 38 | 0 | 0 | 100.0% |
-| 15A. Rock 7 | 32 | 48 | 48 | 0 | 0 | 100.0% |
-| 15B. Rock 8 | 32 | 33 | 33 | 0 | 0 | 100.0% |
-| 15C. Rock 9 | 32 | 72 | 72 | 0 | 0 | 100.0% |
-| 16A. Disco 1 | 32 | 44 | 44 | 0 | 0 | 100.0% |
-| 16B. Disco 2 | 32 | 44 | 44 | 0 | 0 | 100.0% |
-| 16C. Disco 3 | 32 | 28 | 28 | 0 | 0 | 100.0% |
-
-#### Intro and fill-in
-
-| Group | Rhythm family | Steps | Intro compared / match | Fill-in compared / match | Accuracy |
-|---|---|---|---:|---:|---:|
-| 1 | Waltz | 16 | 12 / 12 | 13 / 13 | 100.0% |
-| 2 | Ballad | 12 | 20 / 20 | 20 / 20 | 100.0% |
-| 3 | 5/4 Beat | 20 | 32 / 32 | 32 / 32 | 100.0% |
-| 4 | Mambo/Rumba/Beguine | 16 | 33 / 33 | 19 / 19 | 100.0% |
-| 5 | Pops group | 16 | 14 / 14 | 16 / 16 | 100.0% |
-| 6 | Rock 4/5/6 | 16 | 21 / 21 | 32 / 32 | 100.0% |
-| 7 | Rock 10/11/12 | 16 | 11 / 11 | 26 / 26 | 100.0% |
-| 8 | Disco 4/5/6 | 16 | 10 / 10 | 22 / 22 | 100.0% |
-| 9 | Fox Trot/Shuffle/March | 16 | 11 / 11 | 12 / 12 | 100.0% |
-| 10 | Swing | 16 | 6 / 6 | 19 / 19 | 100.0% |
-| 11 | Bossanova | 16 | 8 / 8 | 23 / 23 | 100.0% |
-| 12 | Cha-Cha/Samba/Afro | 16 | 17 / 17 | 25 / 25 | 100.0% |
-| 13 | Enka/Tango/Habanera | 16 | 28 / 28 | 18 / 18 | 100.0% |
-| 14 | Rock 1/2/3 | 16 | 10 / 10 | 22 / 22 | 100.0% |
-| 15 | Rock 7/8/9 | 16 | 29 / 29 | 29 / 29 | 100.0% |
-| 16 | Disco 1/2/3 | 16 | 13 / 13 | 26 / 26 | 100.0% |
-
-#### ROM cross-check
-
-Every library pattern was also matched byte for byte against the
-mask-ROM image. A main pattern occupies one of its group's three
-32-byte variation blocks in banks 3, 2 and 1. A 3/4 or 6/8 bar uses
-12 of the 16 steps in each physical ROM bar and skips addresses
-23-20 and 7-4, so those patterns are read in the order 31-24, 19-16,
-15-12, 11-8, 3-0; 5/4 blocks use addresses 12-31. The intro and
-fill-in come from the lower and upper halves of bank 0 respectively
-(the 5/4 group uses the whole 20-step bank-0 window for both, and the
-6/8 Ballad uses the same 12-step triple window as its main pattern). Each
-pattern is stored in the library in the chart's A/B/C order, which is
-the order the validation compares. All 48 main patterns, 16 intros and
-16 fill-ins are found in the image with no differences, which confirms
-the chart transcription as well as the library table.
-
-### Analysis
-
 Across the 48 main rhythms, **1558 of 1558 compared hits match**:
 no extra or missing hits, and every A/B/C variation agrees with the
 chart. The 3/4 and 6/8 patterns use 24 steps and the 5/4 patterns 20;
@@ -517,8 +360,12 @@ match**. The 6/8 Ballad intros and fill-ins use the same 12-step window
 as its main pattern. The 5/4 group uses one 20-step figure for both, as the
 chart notes, so its intro and fill-in rows are identical.
 
-The byte-for-byte ROM match confirms both the chart transcription and the
-library table independently of the step-by-step comparison.
+Every library pattern was also matched byte for byte against the
+mask-ROM image using the address windows in [rhythms.md](rhythms.md); the
+5/4 main blocks read addresses 12-31. All 48 main patterns, 16 intros and
+16 fill-ins are found in the image with no differences, which confirms
+the chart transcription as well as the library table, independently of
+the step-by-step comparison.
 
 ### Panel rules
 
@@ -600,38 +447,41 @@ hat, and the ROM cross-check covers the bit-6/7 routing.
 
 ### Rhythm rule conformance
 
-The table collects the rhythm-engine rules introduced by the recent panel work
-and records whether the implementation follows them. "Conformant" means the
-behaviour is implemented and covered by `krypton_test --panel` or another check
-listed by `make check`.
+The table states each rhythm rule, the reference the rule comes from, and how
+the implementation follows it. The Source column cites the project's reference
+set (owner's manual, service schematic, Electric Druid analysis, mask-ROM image,
+reference recordings; see `docs/references.md`); "design decision" marks a
+deliberate modelling choice with no external rule behind it. "Conformant" means
+the behaviour follows the rule and is covered by `krypton_test --panel` or
+another check listed by `make check`; "No" records a known deviation.
 
 | # | Rule | Source | Implementation | Conformant |
 |---:|---|---|---|---|
-| 1 | A full fill-in is the closing bar of the phrase; the basic rhythm restarts at its first step afterwards, even when the fill was requested during the second measure. | `b4651e1` | `advance_step()` sets `return_step = 0` for a full fill | Yes |
-| 2 | The short intro tail (final quarter of the cycle: last eight steps in 4/4, last six in 3/4 or 6/8) resumes the main pattern on the following bar line, not at the earlier phase. | `b4651e1` | short-fill branch returns on the next bar line | Yes |
-| 3 | Swing is an eighth-note feel: it reaches the classic 2:1 triplet at half travel and the panel's 71:29 maximum (about 2.45:1) at full travel, and each eighth-note pair keeps its straight length so the clock does not drift. | `cf41541`; this change | `swing_displacement_q16()` and the on-beat/off-beat eighth lengthen/shorten in `latch_step()` | Yes |
-| 4 | The analog tempo drop at high swing is deliberately not modelled; the average step clock stays exact. | `cf41541` | no tempo change is applied with swing | Yes (intentional) |
-| 5 | The swing control is a 17-point piecewise-linear approximation of the panel's reverse-log taper, evaluated integer-only and clamped before the table lookup. | `718e9d0` | `kr55_swing_displacement_table[]` and the clamp in `swing_displacement_q16()` | Yes |
-| 6 | The sixteen group switches are one series chain, so the highest group number wins the ROM address (the manual's rightmost/upper cases). | `a33aa15`; Electric Druid | `priority_group()` | Yes |
-| 7 | WALTZ and 5/4 have direct counter-reset contacts and force their shorter cycle even when a higher button wins the ROM address; BALLAD only forces 24 steps when it is the winner, and the shortest active reset wins. | `a33aa15` | `meter_for()` | Yes |
-| 8 | The `a`/`b`/`c` and `SWING` diodes are wired-OR, so every held button contributes voice routing and swing, not only the ROM winner. | `a33aa15`; Electric Druid | `resolve_selection()` ORs the routes and sets `swing_auto` for every held Swing button | Yes |
-| 9 | A 32-step pattern forced to 3/4 reads the hardware address window, skipping the third beat of each physical bar, instead of truncating the first 24 contiguous steps. | `a33aa15` | `kr55_pattern_read_step()` and `kr55_triple_window[]` | Yes |
-| 10 | The wired-OR routes drive both step firing and the pattern view. | `a33aa15` | `fire_step()` / `kr55_pattern_step_voices_at()` | Yes |
-| 11 | With no rhythm button held, the pull-downs leave A5-A8 low, so the machine falls back to group 1 (Waltz), triple time (24 steps), all `a`/`b`/`c` lines low and no auto-swing. | this change | zero mask resolves through `priority_group()` / `meter_for()` in `apply_selection()` | Yes |
-| 12 | With no A/B/C button latched, the bank lines stay at `00` and the group's bank 0 intro/fill-in figures loop as the running pattern: 16+16 steps in 4/4, 12+12 in 3/4 or 6/8, and the shared 20-step curve in 5/4. | this change | `KRYPTON_VARIATION_NONE`, `bank_steps_for()`, `active_for_step()` | Yes, see note a |
-| 13 | With neither a rhythm nor an A/B/C button pressed, the Waltz intro and fill-in loop over the 24-step 3/4 cycle with toms and rimshot routing. | this change | rows 11 and 12 combined; `kr55_pattern_step_voices_at()` | Yes, see note a |
-| 14 | From a stopped state with A/B/C released, Start/Stop alternates the intro and fill-in, while Intro/Fill-in loops the intro alone (the intro latch holds the counter reset). | this change | `kr55_pattern_start()` vs. `intro_loop` in `kr55_pattern_intro_fill()` / `advance_step()` | Yes |
-| 15 | In 5/4, where the intro and fill-in are the same curve and the counter resets every 20 steps, Start/Stop and Intro/Fill-in produce the same one-bar loop. | this change | 5/4 `fill = intro`, `bank_steps_for(FIVE_FOUR) = 20` | Yes |
-| 16 | The pattern view shows the bank 0 measure split (intro on the first measure, fill-in on the second) when no variation is latched. | this change | `kr55_pattern_step_voices_at()` used by `krypton_get_pattern_view()` | Yes |
-| 17 | Low Conga/Bass Tom and High Conga/Tom Tom are two independent switched Bridged-T voices; only the `c` mode line is common. | service schematic, conga/tom sheet | `is_conga()` / `is_tom()` in `kr55_trigger()` | Yes |
-| 18 | Low Conga + High Conga and Bass Tom + Tom Tom can sound together, including on the same step; a hit on one side does not release the other. | service schematic, conga/tom sheet | cross-mode release only; `krypton_test --simultaneous` | Yes |
-| 19 | The shared `c` line selects conga or tom for both sides, so a trigger in one mode releases the voices of the other mode. | service schematic, conga/tom sheet | `kr55_trigger()` | Yes |
-| 20 | The bass drum, snare and cymbal have independent trigger/envelope paths and can sound with any other voice. | service schematic, trigger matrix | no cross-voice release for these voices; `krypton_test --mixer` and `--simultaneous` | Yes |
-| 21 | A closed-hat trigger resets a ringing open hat, but the hats have separate VCAs and a same-frame open/closed pair rings both. | service schematic, cymbal/hi-hat sheet | `kr55_trigger()` and `kr55_voice_cut_open_hat()`; `krypton_test --hats` and `--simultaneous` | Yes, see note d |
-| 22 | ROM bits 6/7 have only the four 4052 pairings (High Conga + Rimshot, High Conga + Cowbell, High Conga + Claves, Rimshot + Cowbell); the other two pairings do not exist. | service schematic, trigger matrix | `kr55_pattern_step_voices_route()`; ROM cross-check | Yes |
-| 23 | The three A/B/C variation switches are a mechanical right-to-left (C → B → A) break-before-make +5V priority chain, so simultaneous presses give C over B over A (A+B plays B). | Electric Druid | `resolve_variation_arg()` in `src/kr55.c` | Yes |
-| 24 | While an intro or fill-in plays, the control logic forces A10-A9 to `00` regardless of the held bank, until the bar line resets. | Electric Druid | intro/fill playback reads the group's bank-0 figures independently of the latched bank (`active_for_step()`, `step_source()`) | Yes |
-| 25 | The pattern view reports the playhead (`running`, `phase`, `step`, `step_length`) and the Intro/Fill-in lamps in the same snapshot as the grid, so a UI needs one call. | this change | `krypton_get_pattern_view()`; `krypton_test --api` | Yes |
+| 1 | A full fill-in is the closing bar of the phrase; the basic rhythm restarts at its first step afterwards, even when the fill was requested during the second measure. | owner's manual (intro/fill-in cycle) | `advance_step()` sets `return_step = 0` for a full fill | Yes |
+| 2 | The short intro tail (final quarter of the cycle: last eight steps in 4/4, last six in 3/4 or 6/8) resumes the main pattern on the following bar line, not at the earlier phase. | owner's manual (short intro fill from the third beat of the second measure) | short-fill branch returns on the next bar line | Yes |
+| 3 | Swing is an eighth-note feel: it reaches the classic 2:1 triplet at half travel and the panel's 71:29 maximum (about 2.45:1) at full travel, and each eighth-note pair keeps its straight length so the clock does not drift. | service schematic (SWING BEAT VR in the divider clock); panel taper | `swing_displacement_q16()` and the on-beat/off-beat eighth lengthen/shorten in `latch_step()` | Yes |
+| 4 | The analog tempo varies with the swing setting; high swing drops the average step clock. | service schematic (swing VR in the clock path) | no tempo change is applied with swing (intentional) | No |
+| 5 | The SWING BEAT control is a reverse-log (C-taper) potentiometer, so its timing effect rises steeply at first and then flattens; the response is continuous across the knob travel. | service schematic (SWING BEAT VR in the divider clock) | 17-point piecewise-linear table sampled from the log curve, integer interpolation and pre-lookup clamp in `swing_displacement_q16()` | Yes (approximation) |
+| 6 | The sixteen group switches are one series chain, so the highest group number wins the ROM address (the manual's rightmost/upper cases). | owner's manual (rightmost/upper wins); Electric Druid (diode matrix and button chain) | `priority_group()` | Yes |
+| 7 | WALTZ and 5/4 have direct counter-reset contacts and force their shorter cycle even when a higher button wins the ROM address; BALLAD only forces 24 steps when it is the winner, and the shortest active reset wins. | service schematic (KLM-198 reset logic); owner's manual (beat priority `5/4 < Ballad < Waltz < other`) | `meter_for()` | Yes |
+| 8 | The `a`/`b`/`c` and `SWING` diodes are wired-OR, so every held button contributes voice routing and swing, not only the ROM winner. | Electric Druid (diode matrices); service schematic (`a`/`b`/`c` and `SWING` buses) | `resolve_selection()` ORs the routes and sets `swing_auto` for every held Swing button | Yes |
+| 9 | A 32-step pattern forced to 3/4 reads the hardware address window, skipping the third beat of each physical bar, instead of truncating the first 24 contiguous steps. | Electric Druid (step counter and early reset); mask-ROM image | `kr55_pattern_read_step()` and `kr55_triple_window[]` | Yes |
+| 10 | The wired-OR routes are the routing the hardware fires, so the step firing and any pattern view must both use them. | Electric Druid (diode routing) | `fire_step()` / `kr55_pattern_step_voices_at()` | Yes |
+| 11 | With no rhythm button held, the pull-downs leave A5-A8 low, so the machine falls back to group 1 (Waltz), triple time (24 steps), all `a`/`b`/`c` lines low and no auto-swing. | Electric Druid (100 kΩ pull-downs); mask-ROM image (group 1 is Waltz) | zero mask resolves through `priority_group()` / `meter_for()` in `apply_selection()` | Yes |
+| 12 | With no A/B/C button latched, the bank lines stay at `00` and the group's bank 0 intro/fill-in figures loop as the running pattern: 16+16 steps in 4/4, 12+12 in 3/4 or 6/8, and the shared 20-step curve in 5/4. | Electric Druid (A9-A10 pulled to `00`); mask-ROM image (bank 0) | `KRYPTON_VARIATION_NONE`, `bank_steps_for()`, `active_for_step()` | Yes, see note a |
+| 13 | With neither a rhythm nor an A/B/C button pressed, the Waltz intro and fill-in loop over the 24-step 3/4 cycle with toms and rimshot routing. | Electric Druid (pull-downs); mask-ROM image (Waltz bank 0) | rows 11 and 12 combined; `kr55_pattern_step_voices_at()` | Yes, see note a |
+| 14 | From a stopped state with A/B/C released, Start/Stop alternates the intro and fill-in, while Intro/Fill-in loops the intro alone (the intro latch holds the counter reset). | owner's manual (two intro/fill lamps and Start/Stop); service schematic (intro/fill-in control circuit) | `kr55_pattern_start()` vs. `intro_loop` in `kr55_pattern_intro_fill()` / `advance_step()` | Yes |
+| 15 | In 5/4, where the intro and fill-in are the same curve and the counter resets every 20 steps, Start/Stop and Intro/Fill-in produce the same one-bar loop. | owner's manual (5/4 intro and fill-in are the same, left lamp stays on); service schematic (20-step reset) | 5/4 `fill = intro`, `bank_steps_for(FIVE_FOUR) = 20` | Yes |
+| 16 | The pattern view shows the bank 0 measure split (intro on the first measure, fill-in on the second) when no variation is latched. | mask-ROM image (bank 0 figures); Electric Druid (A9-A10 at `00`) | `kr55_pattern_step_voices_at()` used by `krypton_get_pattern_view()` | Yes |
+| 17 | Low Conga/Bass Tom and High Conga/Tom Tom are two independent switched Bridged-T voices; only the `c` mode line is common. | service schematic (conga/tom sheet) | `is_conga()` / `is_tom()` in `kr55_trigger()` | Yes |
+| 18 | Low Conga + High Conga and Bass Tom + Tom Tom can sound together, including on the same step; a hit on one side does not release the other. | service schematic (conga/tom sheet); reference recordings | cross-mode release only; `krypton_test --simultaneous` | Yes |
+| 19 | The shared `c` line reconfigures both Bridged-T sides between conga and tom, so the two modes are mutually exclusive: a conga and a tom cannot ring together. | service schematic (conga/tom sheet) | kept as separate conga and tom voice slots: `c` is folded into the ROM route table to pick the instrument per trigger, and `kr55_trigger()` mutes an opposite-mode tail left by a previous group; there is no single circuit with a mode | No |
+| 20 | The bass drum, snare and cymbal have independent trigger/envelope paths and can sound with any other voice. | service schematic (trigger matrix and voice sheets) | no cross-voice release for these voices; `krypton_test --mixer` and `--simultaneous` | Yes |
+| 21 | A closed-hat trigger resets a ringing open hat, but the hats have separate VCAs and a same-frame open/closed pair rings both. | service schematic (cymbal/hi-hat sheet) | `kr55_trigger()` and `kr55_voice_cut_open_hat()`; `krypton_test --hats` and `--simultaneous` | Yes, see note d |
+| 22 | ROM bits 6/7 have only the four 4052 pairings (High Conga + Rimshot, High Conga + Cowbell, High Conga + Claves, Rimshot + Cowbell); the other two pairings do not exist. | service schematic (4052); Electric Druid; mask-ROM image | `kr55_pattern_step_voices_route()`; ROM cross-check | Yes |
+| 23 | The three A/B/C variation switches are a mechanical right-to-left (C → B → A) break-before-make +5V priority chain, so simultaneous presses give C over B over A (A+B plays B). | Electric Druid; service schematic | `resolve_variation_arg()` in `src/kr55.c` | Yes |
+| 24 | While an intro or fill-in plays, the control logic forces A10-A9 to `00` regardless of the held bank, until the bar line resets. | Electric Druid; service schematic | intro/fill playback reads the group's bank-0 figures independently of the latched bank (`active_for_step()`, `step_source()`) | Yes |
+| 25 | The pattern view reports the playhead (`running`, `phase`, `step`, `step_length`) and the Intro/Fill-in lamps in the same snapshot as the grid, so a UI needs one call. | design decision (library API) | `krypton_get_pattern_view()`; `krypton_test --api` | Yes |
 
 Note a: under a forced 3/4 or 6/8 meter (the only case where a stored 16-step
 intro/fill-in half is longer than one measure), a bank-0 half plays its first
@@ -654,20 +504,23 @@ instead of anything the hardware would read there. The combination is obscure
 and no reference describes it; this keeps the reads in bounds without
 speculating about the extra bank-0 addresses.
 
-Note c: the four conga/tom voices do not share one oscillator. The conga/tom
-sheet shows a low Bridged-T stage switched by `c` between Low Conga and Bass
-Tom and a second high stage switched between High Conga and Tom Tom, each with
-its own trigger pin. Low and high therefore ring independently; see
-[Simultaneous instrument rules](#simultaneous-instrument-rules). The model
-gives each conga its own attack envelope rather than the shared Q10 burst, so
-a same-step hit differs in attack texture but not in which voices fire.
-
 Note d: the same-frame open/closed hat result is a model reading of the
 set/reset pulse race. The schematic establishes that a later closed hit resets
 the open hat, which `krypton_test --hats` checks. Whether a closed and an open
 pulse arriving in the same frame leave the open hat ringing is not settled by
 the sheet alone; the model keeps both ringing, matching the charts that
 transcribe both hits, and `krypton_test --simultaneous` locks that choice in.
+
+Note e: row 19 is not conformant. The hardware has two Bridged-T sides, each a
+single circuit that `c` reconfigures as conga or tom; there is no separate conga
+and tom voice. The model instead keeps separate conga and tom voice slots, folds
+`c` into the ROM route table to choose which instrument to trigger, and mutes an
+opposite-mode tail on a new trigger (`kr55_trigger()`). The mute clears the
+active flag before rendering, so it does not spend CPU on an inaudible voice,
+but the architecture is a substitution, not an approximation: a bare `c` change
+does not retune a ringing tail, and the public trigger API can start a mode the
+selected `c` would not allow. Same-mode independence and the cross-mode mute are
+checked by `krypton_test --simultaneous`.
 
 ### Pattern discrepancies
 
@@ -687,12 +540,17 @@ make check
 `build/snare.wav`, `build/cymbal.wav`, `build/closed_hat.wav`,
 `build/open_hat.wav`, `build/low_conga.wav`, `build/high_conga.wav`,
 `build/bass_tom.wav`, `build/tom_tom.wav`, `build/cowbell.wav`,
-`build/rimshot.wav` and `build/claves.wav`, and `krypton_test --hats` checks
-the closed/open interaction. `krypton_test --simultaneous` checks the
-simultaneous conga/tom and hat rules. `krypton_test --panel` checks the panel
-combination, beat, swing and tempo rules, and `krypton_test --rhythms` checks
-that every main pattern, intro and fill-in table decodes and plays. The pattern
-tables are also checked against the chart with:
+`build/rimshot.wav` and `build/claves.wav`; `--hats` checks the closed/open
+interaction, `--simultaneous` the simultaneous conga/tom and hat rules,
+`--mixer` that each panel group fader controls only its own voices, that the
+master is monotonic and linear, that a loud multi-voice render saturates
+without wrapping and that the mono mix is duplicated to both output channels,
+`--reverb` the send bus (the default zero sends, the dry path when nothing
+sends, the wet return when a send is raised, and the send clamping, group
+forwarding and reset defaults), `--panel` the panel combination, beat, swing
+and tempo rules, and `--rhythms` that every main pattern, intro and fill-in
+table decodes and plays. The pattern tables are also checked against the chart
+with:
 
 ```sh
 tools/validate_rhythms.py                   # chart transcription vs library

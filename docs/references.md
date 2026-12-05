@@ -63,5 +63,5 @@
   through an Elysia Karakter 500 for extra edge. Distributed as 24-bit/48 kHz
   WAVs (plus an Ableton Live kit), with raw and "EQ 2022" variants of the kick
   and cymbal. Used as an independent second reference for the toms and congas
-  and as a cross-check for the remaining voices; its outboard processing is
+  and as a cross-check for the remaining voices. The outboard processing is
   treated as capture coloration, not instrument content.
