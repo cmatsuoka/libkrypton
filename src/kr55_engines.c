@@ -341,9 +341,9 @@ int32_t kr55_engine_rimshot_process(struct kr55_voice *voice,
     uint32_t phase = voice->body.osc.phase;
     int32_t sine = kr55_sine_sample(&voice->body.osc);
     int32_t env = kr55_env2_process(&voice->body.env);
-    int32_t body_out;
-    int32_t bleed = 0;
-    int32_t mixed;
+    int64_t body_out;
+    int64_t bleed = 0;
+    int64_t mixed;
     int32_t attack = voice->attack_ramp;
     int32_t step;
 
@@ -353,27 +353,28 @@ int32_t kr55_engine_rimshot_process(struct kr55_voice *voice,
     voice->body.osc.phase = (phase + voice->body.inc_end) & KR55_PHASE_MASK;
 
     /* Clip the full-amplitude sine before the VCA, then add a dry feed so the
-     * harmonic balance keeps the measured strong fundamental. */
+     * harmonic balance keeps the measured strong fundamental. The body stays
+     * in int64 here: the +3 dB placement gain pushes the clipped body plus dry
+     * feed past Q31 unity, so the single saturation is deferred to the output
+     * instead of flattening the peak before the envelope and attack ramp. */
     shaped = clip_shaped_body(voice, sine);
     dry = kr55_sat_i64_to_i32(kr55_mul_q31_gain(sine,
                                                 voice->body_gain_q16));
-    body_out = kr55_mul_q30_q31(env, kr55_sat_i64_to_i32((int64_t)shaped
-                                                         + (int64_t)dry));
+    body_out = ((int64_t)env * ((int64_t)shaped + (int64_t)dry)) >> 30;
 
     /* The reference one-shot keeps a low-level Ring1 metallic bleed under the
      * drum, which is what gives its high-frequency tail. The bleed has its
      * own slow envelope so it outlives the clipped body. */
     if (bus != 0) {
-        int32_t env = kr55_env2_process(&voice->noise_env);
+        int32_t noise_env = kr55_env2_process(&voice->noise_env);
 
-        bleed = kr55_mul_q30_q31(env, bus->ring1);
-        bleed = kr55_sat_i64_to_i32(kr55_mul_q31_gain(bleed,
-                                                      voice->rattle_gain_q16));
+        bleed = ((int64_t)noise_env * bus->ring1) >> 30;
+        bleed = kr55_mul_q31_gain(bleed, voice->rattle_gain_q16);
     } else {
         kr55_env2_process(&voice->noise_env);
     }
 
-    mixed = kr55_sat_i64_to_i32((int64_t)body_out + (int64_t)bleed);
+    mixed = body_out + bleed;
 
     /* Post-clip attack ramp: the clipped sine keeps its harmonics while the
      * output still starts from silence. */
@@ -385,7 +386,8 @@ int32_t kr55_engine_rimshot_process(struct kr55_voice *voice,
         voice->active = 0;
     }
 
-    return kr55_mul_q30_q31(voice->attack_ramp, mixed);
+    /* One saturation for the whole voice, after the final gain stage. */
+    return kr55_sat_i64_to_i32(((int64_t)voice->attack_ramp * mixed) >> 30);
 }
 
 void kr55_engine_claves_trigger(struct kr55_voice *voice)

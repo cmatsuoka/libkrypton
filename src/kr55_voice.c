@@ -320,7 +320,9 @@ static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
      * (~16 %), 5th (~5 %) and 7th (~2 %) harmonics; the 0.07 scale undoes
      * the clip table's 10x range and keeps the peak near unity. A low-level
      * Ring1 bleed with its own 5/16 ms envelope supplies the sample's
-     * high-frequency metallic tail. */
+     * high-frequency metallic tail. The +3 dB placement gain is folded into
+     * the body, dry and bleed scales at setup so it costs no per-sample
+     * trim multiply. */
     [KRYPTON_INSTR_RIMSHOT] = {
         KR55_ENGINE_RIMSHOT,
         484u, 484u, 0u,
@@ -329,7 +331,7 @@ static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
         5000u, 16000u, Q30_PERCENT(50), Q30_PERCENT(50),
         0u, 0u,
         0, 0u,
-        Q16_PERCENT(4), KR55_Q16_ONE,
+        Q16_PERCENT(4), Q16_PERCENT(141),
         Q16_PERCENT(275), Q16_PERCENT(7)
     },
     /* The claves are a fixed 2450 Hz body with a very short decay and a mild
@@ -615,6 +617,18 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
         kr55_env2_set_attack(&voice->body.env, 0u, sample_rate);
         voice->attack_ramp_coef = kr55_one_pole_coef_us(config->env_attack_us,
                                                          sample_rate);
+        /* Fold the +3 dB placement gain into the three existing generation
+         * scales - the clipped body, the dry feed and the Ring1 bleed - so the
+         * boost adds no per-sample multiply. */
+        if (voice->trim_q16 != KR55_Q16_ONE) {
+            voice->shaper_scale_q16 = kr55_mul_q16(voice->shaper_scale_q16,
+                                                   voice->trim_q16);
+            voice->body_gain_q16 = kr55_mul_q16(voice->body_gain_q16,
+                                                voice->trim_q16);
+            voice->rattle_gain_q16 = kr55_mul_q16(voice->rattle_gain_q16,
+                                                  voice->trim_q16);
+            voice->trim_q16 = KR55_Q16_ONE;
+        }
         break;
 
     case KR55_ENGINE_CLAVES:
