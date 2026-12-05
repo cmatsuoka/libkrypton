@@ -23,9 +23,8 @@
  *   --intro-fill [path] render intro, normal Rumba and a fill-in
  *   --panel             verify the panel priority, beat and swing rules
  *   --rhythms           check every main rhythm and intro/fill-in table
- *   --api               exercise every public entry point, the MIDI note
- *                       map, range clamping, reset-to-default and the
- *                       pattern view
+ *   --api               exercise every public entry point, range clamping,
+ *                       reset-to-default and the pattern view
  *
  * Exit status is 0 when every check passed, 1 otherwise.
  */
@@ -4041,28 +4040,10 @@ static int view_grid_matches(const struct krypton_pattern_view *view,
 }
 
 /* Exercise the whole public surface: context life cycle, null robustness,
- * the MIDI note map, range clamping, the transport and selection entry
- * points, reset-to-default and the pattern view. */
+ * range clamping, the transport and selection entry points, reset-to-default
+ * and the pattern view. */
 static int command_api(void)
 {
-    static const struct {
-        uint8_t note;
-        krypton_instr instr;
-        const char *name;
-    } note_map[] = {
-        { KRYPTON_NOTE_BASS_DRUM, KRYPTON_INSTR_BASS_DRUM, "bass drum" },
-        { KRYPTON_NOTE_SNARE, KRYPTON_INSTR_SNARE, "snare" },
-        { KRYPTON_NOTE_CYMBAL, KRYPTON_INSTR_CYMBAL, "cymbal" },
-        { KRYPTON_NOTE_CLOSED_HAT, KRYPTON_INSTR_CLOSED_HAT, "closed hat" },
-        { KRYPTON_NOTE_OPEN_HAT, KRYPTON_INSTR_OPEN_HAT, "open hat" },
-        { KRYPTON_NOTE_LOW_CONGA, KRYPTON_INSTR_LOW_CONGA, "low conga" },
-        { KRYPTON_NOTE_HIGH_CONGA, KRYPTON_INSTR_HIGH_CONGA, "high conga" },
-        { KRYPTON_NOTE_BASS_TOM, KRYPTON_INSTR_BASS_TOM, "bass tom" },
-        { KRYPTON_NOTE_TOM_TOM, KRYPTON_INSTR_TOM_TOM, "tom tom" },
-        { KRYPTON_NOTE_RIMSHOT, KRYPTON_INSTR_RIMSHOT, "rimshot" },
-        { KRYPTON_NOTE_CLAVES, KRYPTON_INSTR_CLAVES, "claves" },
-        { KRYPTON_NOTE_COWBELL, KRYPTON_INSTR_COWBELL, "cowbell" }
-    };
     static const struct api_expected_row waltz_rows[] = {
         { KRYPTON_INSTR_BASS_DRUM, "O-----------O-----------" },
         { KRYPTON_INSTR_SNARE, "----O---O-------O---O---" },
@@ -4075,7 +4056,6 @@ static int command_api(void)
         { KRYPTON_INSTR_HIGH_CONGA, "O-----O-O-------O-----O-O-----O-" },
         { KRYPTON_INSTR_CLAVES, "O-----O-----O-------O---O-------" }
     };
-    static const uint8_t unmapped_notes[] = { 0u, 40u, 47u, 60u, 100u, 127u };
     const uint32_t fs = KRYPTON_DEFAULT_SAMPLE_RATE;
     const size_t frames = (size_t)(fs / 4u);
     size_t bytes = frames * 2u * sizeof(int16_t);
@@ -4085,7 +4065,6 @@ static int command_api(void)
     int16_t *buf2 = (int16_t *)malloc(bytes);
     krypton_context ctx;
     krypton_context ctx2;
-    size_t i;
     unsigned int v;
     int before = failures;
 
@@ -4098,18 +4077,6 @@ static int command_api(void)
         fail("the public header constants drifted");
     } else {
         ok("the public header constants are as documented");
-    }
-
-    /* The pinned MIDI map: the note macros hold the documented numbers. */
-    if ((KRYPTON_NOTE_BASS_DRUM != 36u) || (KRYPTON_NOTE_SNARE != 38u) ||
-        (KRYPTON_NOTE_CYMBAL != 49u) || (KRYPTON_NOTE_CLOSED_HAT != 42u) ||
-        (KRYPTON_NOTE_OPEN_HAT != 46u) || (KRYPTON_NOTE_HIGH_CONGA != 63u) ||
-        (KRYPTON_NOTE_LOW_CONGA != 64u) || (KRYPTON_NOTE_BASS_TOM != 41u) ||
-        (KRYPTON_NOTE_TOM_TOM != 45u) || (KRYPTON_NOTE_RIMSHOT != 37u) ||
-        (KRYPTON_NOTE_CLAVES != 75u) || (KRYPTON_NOTE_COWBELL != 56u)) {
-        fail("the KRYPTON_NOTE_* macros drifted from the pinned MIDI map");
-    } else {
-        ok("the KRYPTON_NOTE_* macros match the pinned MIDI map");
     }
 
     /* Life cycle: the default rate, an explicit rate, and a null release. */
@@ -4140,7 +4107,6 @@ static int command_api(void)
     krypton_set_sample_rate(0, 48000u);
     krypton_reset(0);
     krypton_trigger(0, KRYPTON_INSTR_BASS_DRUM, 127u);
-    krypton_trigger_note(0, KRYPTON_NOTE_BASS_DRUM, 127u);
     krypton_select_rhythm(0, KRYPTON_GROUP_1_WALTZ, KRYPTON_VARIATION_A);
     krypton_select_rhythms(0, 0xFFFFu, KRYPTON_VARIATION_A);
     krypton_select_rhythms(0, 0xFFFFu | KRYPTON_APPLY_NEXT_CYCLE,
@@ -4202,54 +4168,6 @@ static int command_api(void)
         fail("the power-on pattern view is not the 3/4 Waltz");
     } else {
         ok("the power-on pattern view is the Waltz group, variation A");
-    }
-
-    /* The MIDI map: each note triggers exactly its voice, and unmapped notes
-     * trigger nothing. */
-    for (i = 0u; i < sizeof(note_map) / sizeof(note_map[0]); i++) {
-        krypton_context note_ctx = krypton_create_context(fs);
-        struct kr55_context_s *note_internal =
-            (struct kr55_context_s *)note_ctx;
-        unsigned int v;
-        int only_mapped = 1;
-
-        krypton_trigger_note(note_ctx, note_map[i].note, 127u);
-        for (v = 0u; v < (unsigned int)KRYPTON_INSTR_COUNT; v++) {
-            if (note_internal->voices[v].active !=
-                ((v == (unsigned int)note_map[i].instr) ? 1u : 0u)) {
-                only_mapped = 0;
-            }
-        }
-        if (only_mapped == 0) {
-            failf("MIDI note %u did not trigger only the %s",
-                  (unsigned int)note_map[i].note, note_map[i].name);
-        }
-        krypton_destroy_context(note_ctx);
-    }
-    if (failures == before) {
-        ok("each mapped MIDI note triggers exactly its voice");
-    }
-    for (i = 0u; i < sizeof(unmapped_notes) / sizeof(unmapped_notes[0]); i++) {
-        krypton_context note_ctx = krypton_create_context(fs);
-        struct kr55_context_s *note_internal =
-            (struct kr55_context_s *)note_ctx;
-        unsigned int v;
-        int silent = 1;
-
-        krypton_trigger_note(note_ctx, unmapped_notes[i], 127u);
-        for (v = 0u; v < (unsigned int)KRYPTON_INSTR_COUNT; v++) {
-            if (note_internal->voices[v].active != 0u) {
-                silent = 0;
-            }
-        }
-        if (silent == 0) {
-            failf("MIDI note %u triggers a voice outside the map",
-                  (unsigned int)unmapped_notes[i]);
-        }
-        krypton_destroy_context(note_ctx);
-    }
-    if (failures == before) {
-        ok("unmapped MIDI notes trigger nothing");
     }
 
     /* The manual triggers: every voice keys off in isolation, and an
@@ -4838,9 +4756,9 @@ static void usage(const char *program)
            "  --panel            verify the panel priority, beat and swing\n"
            "                     rules, the step clock and the tempo range\n"
            "  --rhythms          check every main rhythm and intro/fill-in table\n"
-           "  --api              exercise every public entry point, the MIDI\n"
-           "                     note map, range clamping, reset-to-default\n"
-           "                     and the pattern view\n"
+           "  --api              exercise every public entry point, range\n"
+           "                     clamping, reset-to-default and the pattern\n"
+           "                     view\n"
            "  --help             this text\n");
 }
 

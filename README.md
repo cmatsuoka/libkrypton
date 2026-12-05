@@ -4,32 +4,8 @@ An integer-only, 32-bit fixed-point C99 library that reconstructs the
 KR-55 drum machine with twelve analogue percussion voices, the six panel
 volume groups, and the 16-group rhythm engine with three A/B/C variations per
 group plus per-group intro and fill-in figures and the panel's combination
-rules.
-
-Every voice is scaled by a per-instrument gain and pan — the pan law is
-linear and centre is the default, so a centred mix puts half of each voice in
-each channel — under one master volume, rendered into a caller-supplied
-interleaved stereo buffer. There is no floating point in the audio path, the
-coefficient setup or the public API, and no target-specific I/O: the caller
-pulls blocks with `krypton_process()` and feeds whatever sink it has.
-
-The model is documented in the shipped sources and `docs/`: the voice
-circuits in `docs/instruments.md`, the decoded rhythm ROM in `docs/rhythms.md`,
-the measured tolerances in `docs/validation.md`, and the public surface in
-`docs/api.md`.
-
-## Naming
-
-| Thing | Name |
-|---|---|
-| Archive | `libkrypton.a`, link with `-lkrypton` |
-| Public header | `include/krypton.h` |
-| Public API | `krypton_` functions, `KRYPTON_` enums (`krypton_process()`, `KRYPTON_INSTR_BASS_DRUM`) |
-| Internal implementation | `src/kr55_*` sources using `kr55_` symbols (`kr55_env2`, `kr55_pattern_select`) |
-
-The `krypton_` / `kr55_` split is deliberate: a host that includes only
-`krypton.h` never sees an internal name, and the `kr55_` symbols coexist with
-other fixed-point DSP libraries in one link.
+rules. See the [demo](https://cmatsuoka.github.io/kr-79) to check what
+it sounds like.
 
 ## Building
 
@@ -44,24 +20,10 @@ constraint where the warnings exist (`-Wfloat-conversion
 -Wdouble-promotion` with `-Werror`). The archive and the test harness are
 built at the repository root; intermediates land in `build/`.
 
-A soft-knee limiter is compiled into the output stage by default so
-master-boosted peaks are rounded before the Q15 rail instead of clipped. The
-feature is included when `KRYPTON_OUTPUT_LIMITER` is defined; the Makefile
-defines it by default. Remove that definition from the Makefile to build the
-plain hard clamp. The one guard bit is present either way.
-
-A stereo send reverb is also compiled in by default. It is included when
-`KRYPTON_FX_REVERB` is defined; the Makefile defines it by default. Remove that
-definition from the Makefile to build the plain dry library — the reverb
-control API stays available, but the effect never renders. The sends default
-to zero, so the factory mix is unchanged until a host raises one.
-
-`krypton_test` modes include `--api` (every public entry point, the MIDI note
-map, range clamping, reset-to-default and the pattern view), `--instruments`
-(every voice rendered and measured), `--rhythms` (all 48 main patterns plus
-intros/fill-ins decoded step-for-step), `--panel` (the combination rules,
-beat priority and the two-lamp state machine) and `--reverb` (the send bus and
-its controls). See `docs/validation.md` for what the numbers mean.
+A soft-knee limiter is compiled into the output stage by default, remove
+the `KRYPTON_OUTPUT_LIMITER` in the Makefile to disable it. A stereo reverb
+effect is compiled in by default, undefine `KRYPTON_FX_REVERB` if you don't
+need it.
 
 ## Quick start
 

@@ -515,60 +515,6 @@ void krypton_trigger(krypton_context handle, krypton_instr instr,
     kr55_trigger((struct kr55_context_s *)handle, instr);
 }
 
-/* The fixed MIDI note map, pinned in docs/api.md. The KR-55 predates MIDI, so
- * this is a host-convenience choice following the General MIDI percussion
- * assignment. The table stores instrument + 1 and leaves every other note at
- * zero, so a note the library cannot play is a single range check plus a
- * sentinel test. */
-#define KR55_NOTE_FIRST KRYPTON_NOTE_BASS_DRUM
-#define KR55_NOTE_LAST KRYPTON_NOTE_CLAVES
-
-static const uint8_t kr55_note_instr[KR55_NOTE_LAST - KR55_NOTE_FIRST + 1u] = {
-    [KRYPTON_NOTE_BASS_DRUM - KR55_NOTE_FIRST] =
-        1u + (uint8_t)KRYPTON_INSTR_BASS_DRUM,
-    [KRYPTON_NOTE_RIMSHOT - KR55_NOTE_FIRST] =
-        1u + (uint8_t)KRYPTON_INSTR_RIMSHOT,
-    [KRYPTON_NOTE_SNARE - KR55_NOTE_FIRST] =
-        1u + (uint8_t)KRYPTON_INSTR_SNARE,
-    [KRYPTON_NOTE_BASS_TOM - KR55_NOTE_FIRST] =
-        1u + (uint8_t)KRYPTON_INSTR_BASS_TOM,
-    [KRYPTON_NOTE_CLOSED_HAT - KR55_NOTE_FIRST] =
-        1u + (uint8_t)KRYPTON_INSTR_CLOSED_HAT,
-    [KRYPTON_NOTE_TOM_TOM - KR55_NOTE_FIRST] =
-        1u + (uint8_t)KRYPTON_INSTR_TOM_TOM,
-    [KRYPTON_NOTE_OPEN_HAT - KR55_NOTE_FIRST] =
-        1u + (uint8_t)KRYPTON_INSTR_OPEN_HAT,
-    [KRYPTON_NOTE_CYMBAL - KR55_NOTE_FIRST] =
-        1u + (uint8_t)KRYPTON_INSTR_CYMBAL,
-    [KRYPTON_NOTE_COWBELL - KR55_NOTE_FIRST] =
-        1u + (uint8_t)KRYPTON_INSTR_COWBELL,
-    [KRYPTON_NOTE_HIGH_CONGA - KR55_NOTE_FIRST] =
-        1u + (uint8_t)KRYPTON_INSTR_HIGH_CONGA,
-    [KRYPTON_NOTE_LOW_CONGA - KR55_NOTE_FIRST] =
-        1u + (uint8_t)KRYPTON_INSTR_LOW_CONGA,
-    [KRYPTON_NOTE_CLAVES - KR55_NOTE_FIRST] =
-        1u + (uint8_t)KRYPTON_INSTR_CLAVES
-};
-
-void krypton_trigger_note(krypton_context handle, uint8_t note,
-                          uint8_t velocity)
-{
-    uint8_t mapped;
-
-    (void)velocity;
-
-    if ((note < KR55_NOTE_FIRST) || (note > KR55_NOTE_LAST)) {
-        return;
-    }
-    mapped = kr55_note_instr[note - KR55_NOTE_FIRST];
-    if (mapped == 0u) {
-        return;
-    }
-
-    kr55_trigger((struct kr55_context_s *)handle,
-                 (krypton_instr)(mapped - 1u));
-}
-
 /* Split a public variation argument into the resolved bank and the optional
  * NEXT_CYCLE flag. A mask with any bit other than A/B/C (after removing the
  * flag) is invalid. Several A/B/C bits resolve to the highest bank: Electric

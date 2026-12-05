@@ -42,8 +42,8 @@ extern "C" {
 /* Opaque context handle. The definition is private to the library. */
 typedef void *krypton_context;
 
-/* The twelve voices. The order is the panel order and the MIDI map's
- * instrument order. Every voice is implemented. */
+/* The twelve voices. The order is the panel order. Every voice is
+ * implemented. */
 typedef enum {
     KRYPTON_INSTR_BASS_DRUM = 0,
     KRYPTON_INSTR_SNARE,
@@ -59,23 +59,6 @@ typedef enum {
     KRYPTON_INSTR_COWBELL,
     KRYPTON_INSTR_COUNT = 12
 } krypton_instr;
-
-/* The fixed MIDI note map. The KR-55 has no MIDI, so the hardware sets no
- * reference: this is a project choice, following the General MIDI percussion
- * assignment so a common host mapping plays the right voices. The map is
- * pinned in docs/api.md and consumed by krypton_trigger_note(). */
-#define KRYPTON_NOTE_BASS_DRUM 36
-#define KRYPTON_NOTE_RIMSHOT 37
-#define KRYPTON_NOTE_SNARE 38
-#define KRYPTON_NOTE_BASS_TOM 41
-#define KRYPTON_NOTE_CLOSED_HAT 42
-#define KRYPTON_NOTE_TOM_TOM 45
-#define KRYPTON_NOTE_OPEN_HAT 46
-#define KRYPTON_NOTE_CYMBAL 49
-#define KRYPTON_NOTE_COWBELL 56
-#define KRYPTON_NOTE_HIGH_CONGA 63
-#define KRYPTON_NOTE_LOW_CONGA 64
-#define KRYPTON_NOTE_CLAVES 75
 
 /* The six panel volume groups. The front panel has one fader per group, not
  * one per voice: the two hi-hats share the Hi-hat fader, the congas and toms
@@ -185,14 +168,10 @@ void krypton_process(krypton_context ctx, int16_t *stereo_out, size_t frames);
  * any non-zero velocity triggers the voice exactly like the leading edge of a
  * pattern step. Velocity 0 is reserved for the gated voices if any are added
  * later. A velocity of 0 currently triggers like any other value. An
- * instrument outside the enumerated range is ignored. */
+ * instrument outside the enumerated range is ignored. A host that receives
+ * MIDI maps its own note numbers to KRYPTON_INSTR_* values and calls this
+ * function; the library imposes no note map. */
 void krypton_trigger(krypton_context ctx, krypton_instr instr, uint8_t velocity);
-
-/* Trigger one voice from a MIDI note number, using the fixed map above. The
- * map is a project convenience, not a hardware feature; notes outside the map
- * are ignored. `velocity` is accepted and discarded exactly as in
- * krypton_trigger(). */
-void krypton_trigger_note(krypton_context ctx, uint8_t note, uint8_t velocity);
 
 /* Select the pattern the sequencer plays. The group is a front-panel button and
  * the variation is a KRYPTON_VARIATION_A/B/C bit mask. An invalid group or a

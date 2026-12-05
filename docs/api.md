@@ -82,11 +82,10 @@ bounded chunks so the byte count cannot overflow `size_t` on 32-bit targets.
 The call is bounded-time: everything inside is per-sample integer work; no
 allocation, no locking.
 
-## Single-voice triggers
+## Single-voice trigger
 
 ```c
 void krypton_trigger(krypton_context ctx, krypton_instr instr, uint8_t velocity);
-void krypton_trigger_note(krypton_context ctx, uint8_t note, uint8_t velocity);
 ```
 
 `krypton_trigger()` fires one of the `KRYPTON_INSTR_*` voices; an
@@ -95,29 +94,10 @@ the trigger exactly as the pattern sequencer's step pulses do, so it can be
 used both for manual drums and to layer a host's own events over the running
 sequencer.
 
-`krypton_trigger_note()` fires the voice mapped to a MIDI note number. The
-KR-55 has no MIDI, so the map is a project choice, assigned following the
-General MIDI percussion set and **pinned here**:
+A host that receives MIDI maps its note numbers to `KRYPTON_INSTR_*` values
+itself and calls `krypton_trigger()`; the library imposes no note map.
 
-| Note | Instrument |
-|---:|---|
-| 36 | bass drum (`KRYPTON_INSTR_BASS_DRUM`) |
-| 37 | rimshot (`KRYPTON_INSTR_RIMSHOT`) |
-| 38 | snare (`KRYPTON_INSTR_SNARE`) |
-| 41 | bass tom (`KRYPTON_INSTR_BASS_TOM`) |
-| 42 | closed hat (`KRYPTON_INSTR_CLOSED_HAT`) |
-| 45 | tom tom (`KRYPTON_INSTR_TOM_TOM`) |
-| 46 | open hat (`KRYPTON_INSTR_OPEN_HAT`) |
-| 49 | cymbal (`KRYPTON_INSTR_CYMBAL`) |
-| 56 | cowbell (`KRYPTON_INSTR_COWBELL`) |
-| 63 | high conga (`KRYPTON_INSTR_HIGH_CONGA`) |
-| 64 | low conga (`KRYPTON_INSTR_LOW_CONGA`) |
-| 75 | claves (`KRYPTON_INSTR_CLAVES`) |
-
-The same numbers are the `KRYPTON_NOTE_*` macros in the header, so a host can
-refer to the map without literals. Notes outside the map are ignored.
-
-Both trigger entry points apply the hardware's voice-sharing rules, so a host
+The trigger entry point applies the hardware's voice-sharing rules, so a host
 cannot make the machine play voices it cannot. The two Bridged-T channels each
 carry one conga or one tom, and one select line puts both channels in conga or
 tom mode: a bass tom releases a low conga and a low conga releases a bass tom;
@@ -133,7 +113,7 @@ open hit never interrupts a closed hat's own decay. The decoded congas and
 toms never fire against each other. The gating matters for host triggers and
 for tails that outlive a step or a pattern change.
 
-**Velocity** is accepted and discarded on both entry points. Any value
+**Velocity** is accepted and discarded on the trigger entry point. Any value
 triggers identically; `velocity = 0` is reserved for the gated voices if any
 are added later. This is deliberate: the KR-55's trigger line has no level
 information, and the pattern ROM has no accent track.
