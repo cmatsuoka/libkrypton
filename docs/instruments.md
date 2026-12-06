@@ -226,12 +226,16 @@ corner is near 5.1 kHz at 44.1 kHz). The frame carries:
 
 ## Bass drum engine
 
-A swept sine body, an asymmetric saturator and a DC blocker:
+A swept sine body, an asymmetric saturator and a DC blocker, plus the trigger
+pulse that the non-inverting op-amp feeds through to the output:
 
 ```text
-             ┌───────────────┐
- trigger ───>│ body 59→54 Hz │──> (× env) ──> saturate ──> DC block ──> voice
-             └───────────────┘
+             ┌───────────────┐   ┌──────────┐   ┌──────────┐
+ trigger ───>│ body 59→54 Hz │──>│ saturate │──>│ DC block │──┐
+        │    └───────────────┘   └──────────┘   └──────────┘  │
+        │    ┌───────────────────────────┐                    (+)
+        └───>│ pulse 0.4 ms rise, 1.4 ms │────────────────────┘──> voice
+             └───────────────────────────┘
 ```
 
 | Parameter | Value | Meaning |
@@ -245,6 +249,7 @@ A swept sine body, an asymmetric saturator and a DC blocker:
 | body gain | 0.83 (Q16) | level into the shaper |
 | saturator | a = 200/1024 ≈ 0.195 | second-harmonic drive |
 | DC blocker | 20 Hz | removes the saturator offset |
+| trigger pulse | 0.4 ms rise / 1.4 ms decay, −1.15× body | feedthrough click |
 | trim | unity | fixed output trim |
 
 The decay is a fit parameter, so the effective time constant is about
@@ -252,6 +257,16 @@ The decay is a fit parameter, so the effective time constant is about
 reference. The saturator adds the measured second harmonic; the DC
 blocker that follows removes its offset. The voice idles when the body envelope
 ends.
+
+The trigger pulse is the feedthrough path on the KLM-199 sheet: the trigger
+reaches the op-amp's non-inverting input through `C2`/`R3`, and the
+Bridged-T gives unity feedback at DC, so a short negative pulse appears at the
+output. Its `R3·C2 ≈ 10 kΩ · 0.14 µF ≈ 1.4 ms` decay is the click heard at
+the strike; the reference waveform shows it as a negative lobe that peaks about
+0.4 ms after the trigger and returns to zero in roughly 2 ms, before the body's
+first positive peak. It is added after the body's saturator/DC path so it keeps
+its own shape, and it is not a change to the oscillator's start phase: the body
+still begins at the zero crossing and its later lobes match the reference.
 
 See `docs/validation.md` for the measured envelope and spectral distances.
 

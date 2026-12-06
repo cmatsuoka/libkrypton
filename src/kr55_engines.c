@@ -5,7 +5,9 @@
  * the table in kr55_voice.c, so nothing here is configurable at run time:
  *
  *   Bass drum:  sin(59 -> 54 Hz) * env(48 ms), asymmetric saturator, then a
- *               ~20 Hz DC blocker that removes the saturator's offset.
+ *               ~20 Hz DC blocker that removes the saturator's offset. The
+ *               trigger reaches the output through the non-inverting op-amp,
+ *               so a short negative feedthrough pulse rides on the body.
  *   Snare:      sin(248 -> 237 Hz) * env plus the shared white-noise bus
  *               high-passed at 400 Hz and shaped by its own envelope. The mix
  *               goes through a soft asymmetric saturator (the knee shape and
@@ -93,6 +95,12 @@ void kr55_engine_kick_trigger(struct kr55_voice *voice)
 {
     kr55_body_trigger(&voice->body);
     kr55_dc_block_reset(&voice->dc);
+
+    /* The bass drum's trigger is not mixed to the output explicitly, but the
+     * trigger pulse reaches the non-inverting op-amp input (C2/R3 on the
+     * KLM-199 sheet), so a copy appears at the output. It is a short negative
+     * pulse: the ~1.4 ms R3*C2 decay is the click heard at the strike. */
+    kr55_env2_trigger(&voice->feed_env);
 }
 
 int32_t kr55_engine_kick_process(struct kr55_voice *voice)
@@ -100,17 +108,25 @@ int32_t kr55_engine_kick_process(struct kr55_voice *voice)
     int32_t body = kr55_body_process(&voice->body);
     int32_t shaped;
     int32_t out;
+    int64_t bleed;
 
     /* The saturator's even term is the measured second harmonic; because it
      * also biases the waveform upward, the DC blocker follows it. */
     shaped = kr55_kick_saturate(body);
     out = kr55_dc_block_process(&voice->dc, shaped);
 
+    /* Add the trigger feedthrough after the body path so it keeps its own
+     * shape instead of being biased by the saturator. The negative pulse is
+     * the trigger polarity. */
+    bleed = kr55_mul_q31_gain(((int64_t)kr55_env2_process(&voice->feed_env))
+                                  << 1,
+                              voice->feed_gain_q16);
+
     if (kr55_body_idle(&voice->body)) {
         voice->active = 0;
     }
 
-    return out;
+    return kr55_sat_i64_to_i32((int64_t)out - bleed);
 }
 
 void kr55_engine_snare_trigger(struct kr55_voice *voice)

@@ -448,6 +448,11 @@ struct kr55_voice {
     struct kr55_env2 noise_env;
     struct kr55_biquad noise_hp;
 
+    /* Trigger feedthrough (kick): the trigger pulse that reaches the output
+     * through the voice's non-inverting path, shaped by an envelope. Every
+     * other voice leaves it idle. */
+    struct kr55_env2 feed_env;
+
     /* Cowbell: the shared Ring2 bus shaped by its own two-stage envelope and
      * bounded by the end gate. */
     struct kr55_env2 cowbell_env;
@@ -494,6 +499,7 @@ struct kr55_voice {
     struct kr55_dc_block dc;
 
     int32_t rattle_gain_q16; /* snare noise level, Q16 */
+    int32_t feed_gain_q16;   /* trigger feedthrough level, Q16 */
     int32_t trim_q16;        /* fixed per-voice level, Q16 */
 
     /* Rimshot and claves: the fixed-pitch body runs through the symmetric

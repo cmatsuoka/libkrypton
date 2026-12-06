@@ -192,6 +192,11 @@ capture artifact rather than instrument content (see the snare in
   spectral distance is 0.070 and the centroid matches (56 Hz over the first
   50 ms). The rendered tail is slightly longer at the −70 dB point (394 vs
   364 ms, inside the ±15 % tolerance), the only material envelope difference.
+  The attack click is now present: the trigger pulse that reaches the output
+  through the non-inverting op-amp adds the reference's short negative lobe at
+  the strike (peak about 0.4 ms after the trigger, back to zero in roughly
+  2 ms) before the body's first positive peak. The oscillator start phase is
+  unchanged — the body still begins at the zero crossing.
 - **Snare**: the tuned body sits at the expected 248 → 237 Hz; the 200–800 Hz
   share (the body) is about three points above the sample and the
   800 Hz–3 kHz share differs by 1.5 points, while the rattle's 3–8 kHz share

@@ -87,13 +87,17 @@ struct kr55_voice_config {
     uint32_t upper_pitch_us;    /* second body mode sweep time constant */
     uint32_t upper_decay_us;    /* second body mode decay time constant */
     int32_t upper_gain_q16;     /* second body mode level after the clip */
+    int32_t feed_gain_q16;      /* trigger feedthrough level, Q16 */
 };
 
 /* The bass drum: a 59 -> 54 Hz body over ~25 ms with one ~48 ms decay stage
  * (measured: single exponential, -70 dB at ~367 ms). The second stage carries
  * 10 % at the same rate so the two-stage envelope sums to the measured single
  * exponential exactly. The asymmetric saturator adds the measured second
- * harmonic; the ~1.5 ms attack lands the measured ~4.4 ms peak time. */
+ * harmonic; the ~1.5 ms attack lands the measured ~4.4 ms peak time. The
+ * trigger pulse reaches the output through the non-inverting op-amp as a
+ * short negative feedthrough shaped by the shared feed envelope; `feed_gain`
+ * is that pulse's level. */
 static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
     [KRYPTON_INSTR_BASS_DRUM] = {
         KR55_ENGINE_KICK,
@@ -103,7 +107,8 @@ static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
         0u, 0u, 0, 0,
         0u, 0u,
         0, 0u,
-        0, KR55_Q16_ONE
+        0, KR55_Q16_ONE,
+        .feed_gain_q16 = Q16_PERCENT(280)
     },
     /* The snare: a 248 -> 237 Hz body (~30 ms tail) over a ~1 ms attack, plus
      * the bright rattle: white bus through a 600 Hz high-pass just above the
@@ -376,6 +381,7 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
     engine = config->engine;
     voice->engine = engine;
     voice->rattle_gain_q16 = config->rattle_gain_q16;
+    voice->feed_gain_q16 = config->feed_gain_q16;
     voice->body_gain_q16 = (config->body_gain_q16 != 0) ? config->body_gain_q16
                                                         : KR55_Q16_ONE;
     voice->trim_q16 = (config->trim_q16 != 0) ? config->trim_q16
@@ -528,6 +534,11 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
 
     case KR55_ENGINE_KICK:
         kr55_dc_block_init(&voice->dc, 20u, sample_rate);
+        /* Trigger feedthrough: a fast rise into the R3*C2 decay, summed at
+         * the output as a short negative pulse (see the kick engine). */
+        kr55_env2_set_times(&voice->feed_env, 1400u, 1400u, KR55_Q30_ONE, 0,
+                            sample_rate);
+        kr55_env2_set_attack(&voice->feed_env, 400u, sample_rate);
         break;
 
     case KR55_ENGINE_SNARE:
