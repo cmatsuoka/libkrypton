@@ -88,6 +88,8 @@ struct kr55_voice_config {
     uint32_t upper_decay_us;    /* second body mode decay time constant */
     int32_t upper_gain_q16;     /* second body mode level after the clip */
     int32_t feed_gain_q16;      /* trigger feedthrough level, Q16 */
+    int32_t rim_rail_q16;       /* rimshot clamp rail, fraction of full scale */
+    uint32_t rim_hp_hz;         /* rimshot C80/R137 output high-pass corner */
 };
 
 /* The bass drum: a 59 -> 54 Hz body over ~25 ms with one ~48 ms decay stage
@@ -319,27 +321,29 @@ static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
         Q30_PERCENT(10), 85000u,
         0, KR55_Q16_ONE
     },
-    /* The rimshot is a fixed 484 Hz body clipped at full amplitude before its
-     * VCA, so the measured odd harmonics stay constant while the separate
-     * 3 ms output attack ramp gives the waveform its rise. The 9 ms fit
-     * stages give a ~3.6 ms effective decay (12/20 ms T20/T40, ~33 ms end).
-     * The 2.75x clip drive plus the 0.34 dry feed lands the measured 3rd
-     * (~16 %), 5th (~5 %) and 7th (~2 %) harmonics; the 0.07 scale undoes
-     * the clip table's 10x range and keeps the peak near unity. A low-level
-     * Ring1 bleed with its own 5/16 ms envelope supplies the sample's
-     * high-frequency metallic tail. The +3 dB placement gain is folded into
-     * the body, dry and bleed scales at setup so it costs no per-sample
-     * trim multiply. */
+    /* The rimshot is the KLM-199 bridged-T: a ~495 Hz, Q~5 resonator rung by
+     * the trigger, its output current-driven (R136 100k) into the anti-parallel
+     * diode pair D25/D26, then C80 (1 nF) into the light load at R137 (100k).
+     * The clamp and its ~1.6 kHz output high-pass are what sharpen the ring
+     * into the measured peak train: the harmonics and >2 kHz bursts fade
+     * faster than the fundamental because the diodes stop conducting as the
+     * ring decays. The body envelope decays with the resonator's ~3.2 ms ring
+     * constant; the 0.8 ms forced-response attack is the trigger pulse driving
+     * the bridged-T. There is no dry feed, no Ring1 bleed and no separate
+     * click. */
     [KRYPTON_INSTR_RIMSHOT] = {
         KR55_ENGINE_RIMSHOT,
-        484u, 484u, 0u,
-        9000u, 9000u, Q30_PERCENT(90), Q30_PERCENT(10), 3000u,
-        Q16_PERCENT(34),
-        5000u, 16000u, Q30_PERCENT(50), Q30_PERCENT(50),
+        495u, 495u, 0u,
+        8500u, 8500u, Q30_PERCENT(90), Q30_PERCENT(10), 800u,
+        0,
+        0u, 0u, 0, 0,
         0u, 0u,
         0, 0u,
-        Q16_PERCENT(4), Q16_PERCENT(141),
-        Q16_PERCENT(275), Q16_PERCENT(7)
+        0, Q16_PERCENT(141),
+        Q16_PERCENT(350), Q16_PERCENT(150),
+        .start_phase = 126761188u,
+        .rim_rail_q16 = Q16_PERCENT(50),
+        .rim_hp_hz = 1600u
     },
     /* The claves are a fixed 2450 Hz body with a very short decay and a mild
      * 3x clip for the measured ~3-4 % third harmonic. The end gate closes at
@@ -619,28 +623,17 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
         break;
 
     case KR55_ENGINE_RIMSHOT:
-        kr55_env2_set_times(&voice->noise_env,
-                            config->noise_fast_us, config->noise_slow_us,
-                            config->noise_fast_amp_q30,
-                            config->noise_slow_amp_q30,
-                            sample_rate);
-        kr55_env2_set_attack(&voice->noise_env, 0u, sample_rate);
-        /* The body starts at full scale so the clip sees a constant
-         * full-amplitude sine; the attack ramp is applied after the clip. */
-        kr55_env2_set_attack(&voice->body.env, 0u, sample_rate);
-        voice->attack_ramp_coef = kr55_one_pole_coef_us(config->env_attack_us,
-                                                         sample_rate);
-        /* Fold the +3 dB placement gain into the three existing generation
-         * scales - the clipped body, the dry feed and the Ring1 bleed - so the
-         * boost adds no per-sample multiply. */
-        if (voice->trim_q16 != KR55_Q16_ONE) {
-            voice->shaper_scale_q16 = kr55_mul_q16(voice->shaper_scale_q16,
-                                                   voice->trim_q16);
-            voice->body_gain_q16 = kr55_mul_q16(voice->body_gain_q16,
-                                                voice->trim_q16);
-            voice->rattle_gain_q16 = kr55_mul_q16(voice->rattle_gain_q16,
-                                                  voice->trim_q16);
-            voice->trim_q16 = KR55_Q16_ONE;
+        /* The clamp rail is a fraction of full scale; the output high-pass
+         * runs at the C80/R137 corner (the diodes-off 1.4-1.6 kHz). The trim
+         * stays on the voice layer like every other engine. */
+        voice->rim_rail_q31 = (int32_t)((int64_t)config->rim_rail_q16 << 15);
+        if (config->rim_hp_hz != 0u) {
+            /* tau = 1/(2*pi*fc); 1e6/(2*pi) = 159155. */
+            uint32_t tau_us = 159155u / config->rim_hp_hz;
+
+            voice->rim_hp_coef = kr55_one_pole_coef_us(tau_us, sample_rate);
+        } else {
+            voice->rim_hp_coef = 0;
         }
         break;
 

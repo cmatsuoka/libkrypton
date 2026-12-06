@@ -161,8 +161,7 @@ consumes a bus, its generator (PRNG, ring oscillators, filters) is skipped
 until the next `krypton_trigger`. The noise bus is consumed by the snare (the
 raw white sample), the congas' attack burst, the tom-tom's noise bed and the
 cymbal's wash; Ring2 feeds the cowbell. Ring1 is the common source of the
-cymbal, both hats and the rimshot's low-level metallic bleed, so all of them
-carry the same partial grid.
+cymbal and both hats, so all three carry the same partial grid.
 
 ### Ring1
 
@@ -397,7 +396,7 @@ falls.
    sub-octave (×0.5) ─────────────────────────────────────────────────(+)
                                                                        │
     ┌───────────┐                                                      ▼
-     │ red noise │──> HP 80 ──> LP 350 ──> (× noise env) ───────────────(+)
+    │ red noise │──> HP 80 ──> LP 350 ──> (× noise env) ──────────────(+)
     └───────────┘                                                      │
                                                                        │
                             ┌──────────────────────────────────────────┘
@@ -641,44 +640,44 @@ a short release; `krypton_test --hats` confirms the open tail is gone after it.
 
 ## Rimshot engine
 
-A fixed 484 Hz sine clipped at full amplitude, mixed with a dry feed and then
-shaped by the decay and a separate attack ramp. A low-level Ring1 bleed adds
-the sample's high-frequency metallic tail:
+The KLM-199 bridged-T resonator, rung by the trigger, feeding the output
+diode clamp through a current-limiting resistor and the `C80`/`R137` output
+coupling:
 
 ```text
-               ┌──────────────┐   ┌───────────┐
-  trigger ────>│ body 484 Hz  │──>│ soft clip │── (+ dry) ──> (× decay) ──┐
-               └──────────────┘   └───────────┘                           │
-     ┌───────┐  ┌───────────┐                                             ▼
-     │ Ring1 │─>│ bleed VCA │────────────────────────────────────────────(+) ──> (× attack) ──> voice
-     └───────┘  └───────────┘
+                   ┌────────────────────┐   ┌──────────────┐   ┌────────────┐
+  trigger ────────>│ bridged-T ~495 Hz  │──>│ diode clamp  │──>│ C80/R137 HP│──> voice
+                   │ Q ~ 5, ~3.2 ms ring│   │(R136 current)│   │  ~1.6 kHz  │
+                   └────────────────────┘   └──────────────┘   └────────────┘
 ```
 
 | Parameter | Value | Meaning |
 |---|---:|---|
-| body pitch | 484 Hz | fixed, no sweep |
-| fast / slow decay | 9 ms fit each | one ~3.6 ms effective exponential |
-| attack ramp | 3 ms | output rise after the clip |
-| clip drive | 2.75× (Q16) | full-amplitude sine into the soft clip |
-| dry feed | 0.34 (Q16) | restores the measured strong fundamental |
-| clip scale | 0.07 (Q16) | undoes the clip table's 10× range |
-| Ring1 bleed | 0.04 (Q16) | low-level metallic crosstalk |
-| bleed envelope | 5 / 16 ms fit | fast attack, short high-frequency tail |
-| placement gain | +3 dB (1.41×) | folded into the body, dry and bleed scales at setup |
+| body pitch | 495 Hz | bridged-T `f0` (`R134 470k`, `R135 4.7k`, `C77/C78 6.8n`) |
+| fast / slow decay | 8.5 ms fit each | one ~3.3 ms effective ring exponential |
+| attack | 0.8 ms | forced response while the trigger pulse drives the bridge |
+| clamp drive | 3.5× (Q16) | ring level into the diode rail |
+| clamp rail | 0.5 full scale | flat-rail approximation of `D25`/`D26` |
+| output high-pass | 1.6 kHz | `C80` (1 nF) into `R136` plus the light load |
+| placement gain | +3 dB (1.41×) | voice-layer trim, like the other fixed voices |
 
-Clipping the sine *before* the envelope keeps the odd-harmonic balance constant
-through the decay, while the separate attack ramp gives the waveform its rise
-instead of letting the clip flatten it. The 2.75× drive plus the 0.34 dry feed
-lands the measured 3rd (~16 %), 5th (~5 %) and 7th (~2 %) harmonics. The Ring1
-bleed models the high-frequency metallic content visible in the sample (the
-8165/8685/9576/11834/14659 Hz grid) and its short tail. The +3 dB placement
-gain is folded into the existing generation scales, so it adds no per-sample
-multiply; because that gain pushes the clipped body plus dry feed past Q31
-unity, the body is accumulated in int64 and the single saturation is deferred
-to the voice output. The rendered voice measures T20/T40 12/20 ms and a 33 ms
-end, with an envelope distance of 0.87 dB
-and a 1/3-octave spectral L1 of 0.044 against the reference. The remaining
-spectral delta is a slightly low 800 Hz–3 kHz and high-band share.
+The resonator output reaches the anti-parallel diode pair as a **current**
+through `R136` (100 kΩ), so the clamp sits *after* the decaying ring. It is a
+near-flat rail with a soft knee (the engine uses a flat-rail limit, the cheap
+form of the diode log knee). The `C80`/`R137` high-pass then differentiates the
+clamped shelves, producing a sharp peak just before every ring zero crossing
+and a harmonic burst twice per cycle. Because the clamp engages only while the
+ring is above the rail, the harmonics and the >2 kHz bursts fade faster than
+the fundamental and the tail becomes a clean sine — exactly the measured
+behaviour. The first clamped excursion is the onset spike, so there is no
+separate trigger click, dry feed or Ring1 bleed.
+
+The rendered voice measures T20/T40 12/20 ms and a 33 ms end, with a whole-shot
+correlation of about 0.89 and a residual of 46 % of the reference RMS; the
+octave shares are 0.0/94.3/5.5/0.3/0.0 % against the reference's
+0.3/94.1/5.4/0.2/0.0 %. The early odd harmonics and the 958 Hz (2 × f0) burst
+train now emerge from the clamp and output high-pass rather than from a
+synchronous pulse added on top of the body.
 
 ## Claves engine
 
@@ -817,9 +816,10 @@ follow; their measured effect on the reference comparison is in
 - **Cowbell.** The Ring2 two-pulse dry/XOR mix and high-pass follow the sheet,
   but an end-gate fade replaces the natural exponential tail because the
   capture's T40-to-end drop accelerates.
-- **Rimshot.** The engine adds a low-level Ring1 bleed, but the circuit is a
-  Bridged-T plus output clipping diodes with no Ring1 path. The bleed is an
-  empirical fit to the sample's high-frequency tail.
+- **Rimshot.** The resonator is a single clamped oscillator with a flat-rail
+  diode approximation rather than the full bridged-T plus current-driven
+  anti-parallel pair; the clamp-after-envelope and `C80`/`R137` high-pass
+  reproduce the measured decay and burst train.
 - **Claves.** The circuit is two chained Bridged-T stages with a diode "noise
   corer"; the engine uses one clipped sine and an end gate as a behavioral
   equivalent.

@@ -504,13 +504,18 @@ struct kr55_voice {
 
     /* Rimshot and claves: the fixed-pitch body runs through the symmetric
      * soft clip at `shaper_drive_q16` and is scaled back by
-     * `shaper_scale_q16` (0.1 undoes the clip table's 10x range). The rimshot
-     * also carries an output attack ramp after the clip so the clipped body
-     * keeps its full harmonic content while the waveform still rises. */
+     * `shaper_scale_q16` (0.1 undoes the clip table's 10x range). */
     int32_t shaper_drive_q16;
     int32_t shaper_scale_q16;
-    int32_t attack_ramp;     /* Q30, 0 -> 1 */
-    int32_t attack_ramp_coef;/* Q30 */
+
+    /* Rimshot bridged-T output. The decaying ring drives the anti-parallel
+     * diode pair through R136 as a current, so it is clamped to a flat rail
+     * after the envelope; C80 into the light load then high-passes the clamp
+     * at ~1.4-1.6 kHz, turning each clamped shelf into the sharp peak that
+     * recurs twice per ring cycle. */
+    int32_t rim_rail_q31;    /* clamp rail, Q31 */
+    int32_t rim_hp_lp;       /* output high-pass low-pass state, Q31 */
+    int32_t rim_hp_coef;     /* output high-pass one-pole rate, Q30 */
 };
 
 #if KR55_FX_REVERB

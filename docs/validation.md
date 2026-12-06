@@ -150,15 +150,16 @@ energy out of the 800 Hz–3 kHz and 8–22 kHz bands.
 | Band | Sample | Library |
 |---|---:|---:|
 | 0–200 Hz | 0.4 % | 0.0 % |
-| 200–800 Hz | 94.6 % | 96.7 % |
-| 800 Hz–3 kHz | 4.6 % | 3.2 % |
-| 3–8 kHz | 0.18 % | 0.04 % |
-| 8–22 kHz | 0.14 % | 0.06 % |
+| 200–800 Hz | 94.6 % | 94.3 % |
+| 800 Hz–3 kHz | 4.6 % | 5.5 % |
+| 3–8 kHz | 0.18 % | 0.30 % |
+| 8–22 kHz | 0.14 % | 0.0 % |
 
-The spectrum keeps the fundamental dominant. The library has about 2 points
-more 200–800 Hz energy and 1.4 points less 800 Hz–3 kHz from the harmonic
-balance. It also carries a high-frequency tail that keeps the 3–8 kHz and air
-shares only slightly low; the 1/3-octave spectral distance is 0.044.
+The spectrum keeps the fundamental dominant and the octave balance now tracks
+the reference closely. The bridged-T ring is clamped after its envelope into a
+flat rail and then high-passed by the `C80`/`R137` coupling, so the odd
+harmonics and the >2 kHz bursts fade faster than the fundamental just as the
+capture does. The whole-shot correlation is about 0.89 with a 46 % residual.
 
 **Claves**
 
@@ -217,13 +218,14 @@ capture artifact rather than instrument content (see the snare in
   13 ms early and the audible end 13 ms late (137/215 vs 150/202 ms), because
   the reference's T20→T40 segment is slower and its final drop steeper than
   the render's release shape.
-- **Rimshot**: the 484 Hz body, the clipped 1452/2420/3388 Hz odd harmonics
-  and the low-level high-frequency metallic tail are present. The spectral L1
-  is 0.044 and the centroid is close (520 vs 553 Hz); T20/T40 and the audible
-  end match within 2 ms (12/20/34 ms against 12/20/33 ms). The remaining
-  delta is spectral: the library's 800 Hz–3 kHz share is slightly low and its
-  3–8 kHz/air share is about 3× lower than the capture, whose ≈2.5 % flat
-  fifth/seventh partials are a recorded difference.
+- **Rimshot**: the ~495 Hz bridged-T body, the 1485/2475/3465 Hz odd
+  harmonics and the 2 × f0 high-frequency burst train are present. The
+  decaying ring is clamped to a flat rail after its envelope and high-passed at
+  ~1.6 kHz, so the harmonics fade faster than the fundamental and the onset
+  spike is the first clamped excursion rather than a separate click. The
+  spectral L1 is 0.044 and the centroid is close; T20/T40 and the audible end
+  match within 2 ms (12/20/33 ms against 12/20/33 ms). The octave shares are
+  0.0/94.3/5.5/0.3/0.0 % against the capture's 0.4/94.6/4.6/0.2/0.1 %.
 - **Claves**: the 2450 Hz line and its small 7350 Hz third harmonic match
   closely; the spectral L1 is 0.004 and the centroid differs by only 28 Hz.
   T20/T40 are 8/11 ms against 8/10 ms and the end is 16 vs 17 ms, all inside

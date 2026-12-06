@@ -27,9 +27,10 @@
  *               switch position, calibrated to its own capture.
  *   Cowbell:    the shared Ring2 bus (716/3826 Hz XOR plus dry) shaped by a
  *               short two-stage envelope, then bounded by a release fade.
- *   Rimshot:    a fixed 484 Hz sine clipped at full amplitude, mixed with a
- *               dry feed and a low-level Ring1 bleed, with a separate attack
- *               ramp after the clip.
+ *   Rimshot:    a ~495 Hz bridged-T ring (Q ~ 5) clamped to a flat rail after
+ *               its envelope and high-passed at ~1.6 kHz, which sharpens it
+ *               into the measured peak train; no dry feed, Ring1 bleed or
+ *               separate click.
  *   Claves:     a fixed 2450 Hz sine, mildly clipped, with a fast end gate.
  *   Cymbal:     the shared Ring1 bus through a fast ting VCA and a slow,
  *               low-passed body VCA, summed and high-passed.
@@ -348,63 +349,50 @@ int32_t kr55_engine_cowbell_process(struct kr55_voice *voice,
 void kr55_engine_rimshot_trigger(struct kr55_voice *voice)
 {
     kr55_body_trigger(&voice->body);
-    kr55_env2_trigger(&voice->noise_env);
-    voice->attack_ramp = 0;
+    voice->rim_hp_lp = 0;
 }
 
 int32_t kr55_engine_rimshot_process(struct kr55_voice *voice,
                                     const struct kr55_bus_frame *bus)
 {
-    uint32_t phase = voice->body.osc.phase;
-    int32_t sine = kr55_sine_sample(&voice->body.osc);
-    int32_t env = kr55_env2_process(&voice->body.env);
-    int64_t body_out;
-    int64_t bleed = 0;
-    int64_t mixed;
-    int32_t attack = voice->attack_ramp;
-    int32_t step;
+    int32_t body = kr55_body_process(&voice->body);
+    int64_t driven;
+    int64_t clamped;
+    int64_t step;
+    int64_t high_passed;
+    int64_t out;
 
-    int32_t shaped;
-    int32_t dry;
+    (void)bus;
 
-    voice->body.osc.phase = (phase + voice->body.inc_end) & KR55_PHASE_MASK;
-
-    /* Clip the full-amplitude sine before the VCA, then add a dry feed so the
-     * harmonic balance keeps the measured strong fundamental. The body stays
-     * in int64 here: the +3 dB placement gain pushes the clipped body plus dry
-     * feed past Q31 unity, so the single saturation is deferred to the output
-     * instead of flattening the peak before the envelope and attack ramp. */
-    shaped = clip_shaped_body(voice, sine);
-    dry = kr55_sat_i64_to_i32(kr55_mul_q31_gain(sine,
-                                                voice->body_gain_q16));
-    body_out = ((int64_t)env * ((int64_t)shaped + (int64_t)dry)) >> 30;
-
-    /* The reference one-shot keeps a low-level Ring1 metallic bleed under the
-     * drum, which is what gives its high-frequency tail. The bleed has its
-     * own slow envelope so it outlives the clipped body. */
-    if (bus != 0) {
-        int32_t noise_env = kr55_env2_process(&voice->noise_env);
-
-        bleed = ((int64_t)noise_env * bus->ring1) >> 30;
-        bleed = kr55_mul_q31_gain(bleed, voice->rattle_gain_q16);
+    /* The bridged-T output drives the anti-parallel diode pair through R136 as
+     * a current, so it is clamped to a near-flat rail after the envelope. The
+     * flat-rail limit approximates the diode log knee; because it sits after
+     * the decay the clamp (and its harmonics) engages only while the ring is
+     * large and then fades into a clean sine. */
+    driven = kr55_mul_q31_gain(body, voice->shaper_drive_q16);
+    if (driven > (int64_t)voice->rim_rail_q31) {
+        clamped = voice->rim_rail_q31;
+    } else if (driven < -(int64_t)voice->rim_rail_q31) {
+        clamped = -(int64_t)voice->rim_rail_q31;
     } else {
-        kr55_env2_process(&voice->noise_env);
+        clamped = driven;
     }
 
-    mixed = body_out + bleed;
+    /* C80 (1 nF) into R136 plus the light load is the ~1.6 kHz output
+     * high-pass. Differentiating the clamped shelves produces the sharp peak
+     * just before every ring zero crossing and the odd-harmonic burst train. */
+    step = ((clamped - (int64_t)voice->rim_hp_lp) *
+            (int64_t)voice->rim_hp_coef) >> 30;
+    voice->rim_hp_lp = kr55_sat_i64_to_i32((int64_t)voice->rim_hp_lp + step);
+    high_passed = clamped - (int64_t)voice->rim_hp_lp;
 
-    /* Post-clip attack ramp: the clipped sine keeps its harmonics while the
-     * output still starts from silence. */
-    step = kr55_mul_q30(KR55_Q30_ONE - attack, voice->attack_ramp_coef);
-    voice->attack_ramp = (step == 0) ? KR55_Q30_ONE
-                                     : kr55_sat_add_q30(attack, step);
+    out = kr55_mul_q31_gain(high_passed, voice->shaper_scale_q16);
 
-    if (kr55_body_idle(&voice->body) && kr55_env2_idle(&voice->noise_env)) {
+    if (kr55_body_idle(&voice->body)) {
         voice->active = 0;
     }
 
-    /* One saturation for the whole voice, after the final gain stage. */
-    return kr55_sat_i64_to_i32(((int64_t)voice->attack_ramp * mixed) >> 30);
+    return kr55_sat_i64_to_i32(out);
 }
 
 void kr55_engine_claves_trigger(struct kr55_voice *voice)
