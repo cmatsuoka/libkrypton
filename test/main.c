@@ -1437,13 +1437,18 @@ static int command_instruments(const char *dir)
         ok("the high conga tail is bounded by the end gate");
     }
 
-    /* Bass tom: now the tom-tom generator run lower. Measured against the
-     * Concrete low-tom capture (same method): pitch 156 -> 122 Hz, T20 120 ms,
-     * T40 251 ms, duration 365 ms. */
+    /* Bass tom: now the tom-tom generator run lower. The body still matches
+     * the Concrete low-tom capture (pitch 156 -> 122 Hz, T20 120 ms, T40
+     * 251 ms), but its noise bed now shares the tom-tom's envelope and filter
+     * shape, so the audible tail deliberately runs to the tom-tom's ~726 ms
+     * instead of the capture's 365 ms. The settled pitch is therefore read
+     * while the body is still dominant; the old fs/3 window now lands in the
+     * shared noise bed and reports the bed's own low-frequency content. */
     voice_envelope_marks(bass_tom, tom_frames, fs, 2u, &peak, &t20, &t40,
                          &duration);
     f_start = voice_pitch(bass_tom, tom_frames, fs, 0u, 2048u, 120.0, 200.0);
-    f_end = voice_pitch(bass_tom, tom_frames, fs, fs / 3u, 4096u, 100.0, 160.0);
+    f_end = voice_pitch(bass_tom, tom_frames, fs, fs * 150u / 1000u, 4096u,
+                        100.0, 160.0);
     printf("bass tom : pitch %.1f -> %.1f Hz, T20 %ld ms, T40 %ld ms, "
            "duration %ld ms\n", f_start, f_end, t20, t40, duration);
     if (peak <= 0.01) {
@@ -1457,16 +1462,18 @@ static int command_instruments(const char *dir)
     } else {
         ok("the bass tom sweeps from about 156 Hz down to 120 Hz");
     }
-    /* The measured one-shot T20/T40/duration with the +/-15 % plan tolerance. */
+    /* The measured one-shot T20/T40 with the +/-15 % plan tolerance. */
     if ((t20 < 102) || (t20 > 138) || (t40 < 213) || (t40 > 289)) {
         fail("the bass tom envelope times are out of range");
     } else {
         ok("the bass tom T20/T40 match the measured one-shot");
     }
-    if ((duration < 310) || (duration > 420)) {
+    /* The shared tom-tom noise bed now bounds the bass tom's tail too, so the
+     * audible end is the tom-tom's ~726 ms rather than the capture's 365 ms. */
+    if ((duration < 600) || (duration > 800)) {
         fail("the bass tom duration is out of range");
     } else {
-        ok("the bass tom lasts about as long as the measured one-shot");
+        ok("the bass tom noise tail bounds the voice");
     }
     /* Tom-tom: the same engine at the higher switch position, calibrated to an
      * Electric Druid tom-tom capture. The attack starts near 232 Hz and

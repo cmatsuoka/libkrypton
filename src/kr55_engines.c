@@ -17,11 +17,12 @@
  *               its trimmed reference tail with the shared end gate.
  *   Tom:        the congas' swept body run through the light clipping branch,
  *               plus (bass tom) a short strike pitch overshoot for the bright
- *               first cycles, and (tom-tom only) a red noise bed from the
- *               shared noise bus with its own long two-stage envelope, bounded
- *               by an end gate that follows the louder of body and noise. The bass tom is the native tuning;
- *               the tom-tom is the higher switch position, calibrated to its
- *               own capture.
+ *               first cycles, and a red noise bed from the shared noise bus
+ *               with its own long two-stage envelope, bounded by an end gate
+ *               that follows the louder of body and noise. Both toms share the
+ *               bed's general shape; the bass tom runs it at a lower gain. The
+ *               bass tom is the native tuning; the tom-tom is the higher
+ *               switch position, calibrated to its own capture.
  *   Cowbell:    the shared Ring2 bus (716/3826 Hz XOR plus dry) shaped by a
  *               short two-stage envelope, then bounded by a release fade.
  *   Rimshot:    a fixed 484 Hz sine clipped at full amplitude, mixed with a

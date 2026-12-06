@@ -235,11 +235,13 @@ static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
     /* The bass tom is the tom-tom generator run lower: the same low-clipped
      * body, quadratic pitch bend, sub-octave and red-noise bed. The Concrete
      * low-tom capture matches the high tom's spectral shape at a ~0.65
-     * frequency scale, so the body sweeps 160 -> 121 Hz with a slower decay
-     * and a shorter, quieter noise bed; its near-pure low tone also runs a
-     * much smaller sub-octave than the tom-tom. The 3.5x mix-placement trim is
-     * folded into the body scale and noise gain at setup, so the fitted levels
-     * stay separate and no per-sample trim is needed. */
+     * frequency scale, so the body sweeps 160 -> 121 Hz with a slower decay;
+     * its near-pure low tone also runs a much smaller sub-octave than the
+     * tom-tom. The noise bed keeps the tom-tom's general shape (same fast/slow
+     * envelope and high-/low-pass corners) but a lower gain, so it stays a
+     * little quieter. The 3.5x mix-placement trim is folded into the body
+     * scale and noise gain at setup, so the fitted levels stay separate and no
+     * per-sample trim is needed. */
     [KRYPTON_INSTR_BASS_TOM] = {
         .engine = KR55_ENGINE_TOM,
         .f_start_hz = 160u,
@@ -252,14 +254,14 @@ static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
         .env_attack_us = 800u,
         .body_gain_q16 = Q16_PERCENT(100),
         .noise_fast_us = 30000u,
-        .noise_slow_us = 230000u,
+        .noise_slow_us = 450000u,
         .noise_fast_amp_q30 = Q30_PERCENT(85),
         .noise_slow_amp_q30 = Q30_PERCENT(15),
-        .noise_hp_hz = 50u,
-        .out_lp_hz = 300u,
+        .noise_hp_hz = 80u,
+        .out_lp_hz = 350u,
         .gate_threshold_q30 =
-            (int32_t)(((int64_t)5000 * KR55_Q30_ONE) / 1000000),
-        .gate_release_us = 25000u,
+            (int32_t)(((int64_t)3200 * KR55_Q30_ONE) / 1000000),
+        .gate_release_us = 38000u,
         .rattle_gain_q16 = Q16_PERCENT(200),
         .trim_q16 = Q16_PERCENT(350),
         .shaper_drive_q16 = Q16_PERCENT(100),

@@ -382,7 +382,7 @@ falls.
    sub-octave (×0.5) ─────────────────────────────────────────────────(+)
                                                                        │
     ┌───────────┐                                                      ▼
-    │ red noise │──> HP (50/80) ──> LP (180/350) ──> (× noise env) ───(+)
+     │ red noise │──> HP 80 ──> LP 350 ──> (× noise env) ───────────────(+)
     └───────────┘                                                      │
                                                                        │
                             ┌──────────────────────────────────────────┘
@@ -394,17 +394,17 @@ falls.
 |---|---:|---:|---|
 | body start / end | 160 / 121 Hz | 230 / 184 Hz | pitched body |
 | pitch glide | 150 ms bend | 105 ms bend | quadratic `f = end + span·(1 − (t/T)²)` |
-| body fast / slow decay | 190 ms fit | 190 ms fit | 90 % / 10 %, one rate |
+| body fast / slow decay | 150 ms fit | 190 ms fit | 90 % / 10 %, one rate |
 | body attack | 0.8 ms | 0.8 ms | amplitude ramp |
 | body gain | 1.0 (Q16) | 1.0 (Q16) | level into the shaper |
 | clip drive | 1.0× (Q16) | 1.0× (Q16) | light diode branch |
 | clip scale | 0.105 (Q16) | 0.075 (Q16) | diffuse body, incl. placement |
 | sub-octave | 0.01 at ×0.5 | 0.08 at ×0.5 | low bed under the body |
 | noise gain | 7.0 (Q16) | 8.75 (Q16) | red-noise bed level, incl. placement |
-| noise fast / slow decay | 30 / 230 ms fit | 30 / 450 ms fit | 85 % click + 15 % tail |
-| noise high-pass / low-pass | 50 / 300 Hz | 80 / 350 Hz | keeps the bed low and red |
-| gate threshold | 0.5 % | 0.32 % | bounds the trimmed capture tail |
-| gate release | 25 ms fit | 38 ms fit | short effective fade |
+| noise fast / slow decay | 30 / 450 ms fit | 30 / 450 ms fit | 85 % click + 15 % tail |
+| noise high-pass / low-pass | 80 / 350 Hz | 80 / 350 Hz | keeps the bed low and red |
+| gate threshold | 0.32 % | 0.32 % | bounds the trimmed capture tail |
+| gate release | 38 ms fit | 38 ms fit | short effective fade |
 | trim | 3.5× | 2.5× | folded at setup, no per-sample multiply |
 
 Both toms use the same path. The low tom is the tom-tom generator tuned lower,
@@ -415,12 +415,12 @@ its T20/T40 lengthen by about the same 1/0.65 ratio, so it is the same
 resonator/generator at a lower tuning rather than a different circuit model.
 It shares the tom-tom's body
 envelope: the body is tuned 160 → 121 Hz (about 157 Hz at the onset by the
-pitch windows), and the matched red-noise bed pulls the measured end pitch
-below the body's 121 Hz settle. The render measures T20/T40 114/236 ms and a
-344 ms end against the capture's 120/252/366 ms by the second-reference
-methods in `docs/validation.md`. Its shorter, quieter noise bed matches the
-capture's sustained 200–500 Hz wash (a little lower in level than the
-tom-tom's); the sub-octave is nearly off. The captures are matched
+pitch windows) and settles near 121 Hz. The render measures T20/T40 113/251 ms
+against the capture's 120/252 ms by the second-reference methods in
+`docs/validation.md`. Its noise bed uses the tom-tom's general shape (the same
+fast/slow envelope and high-/low-pass corners) at a lower gain, so it stays a
+little quieter; the shared bed deliberately extends the audible end to ~726 ms
+rather than the capture's 366 ms. The sub-octave is nearly off. The captures are matched
 without using their recorded levels, so the voice levels come from the
 post-clip gains: both toms carry their kit placement as a setup-folded factor
 on the body scale and noise gain (3.5× low tom, 2.5× tom-tom), following the

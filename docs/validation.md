@@ -263,14 +263,14 @@ capture artifact rather than instrument content (see the snare in
   absolute pitch follows the recorded unit, so the library's pitch is
   unit-specific rather than the schematic's nominal ratio.
 - **Bass tom**: the shared tom generator tuned lower and calibrated to the
-  Concrete low-tom capture (see the second reference set below). It sweeps
-  157.5 → 106.5 Hz in the second-reference pitch analysis (the
-  `krypton_test` window reads 157 → 112 Hz); the underlying body runs 160 →
-  121 Hz and settles near 121 Hz, so the measured end pitch is pulled down by
-  the matched red-noise bed rather than by the body. T20/T40 are 114/236 ms
-  and the end 344 ms against the capture's 120/252/366 ms; the envelope
-  distance is 2.31 dB and the 1/3-octave L1 0.088, close on the body. The
-  capture shows the same end-pitch tendency with a shallower noise floor.
+  Concrete low-tom capture (see the second reference set below). The body runs
+  160 → 121 Hz and the harness reads 156.5 → 122.0 Hz. Its noise bed now uses
+  the tom-tom's general shape (same fast/slow envelope and high-/low-pass
+  corners) at a lower gain, so the body still matches the capture's T20/T40
+  (113/251 ms against 120/252 ms), but the shared bed deliberately extends the
+  audible end to ~726 ms rather than the capture's 366 ms. The long-tail
+  spectral and envelope scores below consequently describe the body
+  calibration, not the extended bed.
 - **Tom-tom**: calibrated to the Electric Druid capture, a two-mode ring
   whose ~200 Hz ridge bends down; the render tracks 226 → 210 → 205 → 183 Hz.
   Its octave split is 27.6/72.1/0.2 % against 24.8/75.0/0.2 %, the >1 kHz
@@ -315,9 +315,13 @@ The low conga, bass tom and tom-tom are checked against the Concrete Collage
 capture set. This is an independent second reference, recorded through
 different outboard gear, so the absolute level and the brightness/capture noise
 differ from the Ed Vargo samples; the comparison deliberately
-ignores level. The low conga and bass tom use the Concrete set as their
-calibration reference, and the tom-tom is compared against the Concrete high
-tom while still following its Electric Druid capture.
+ignores level. The low conga and the bass tom body use the Concrete set as
+their calibration reference, and the tom-tom is compared against the Concrete
+high tom while still following its Electric Druid capture. The bass tom's noise
+bed now follows the tom tom's general shape, so its end deliberately runs to
+the tom-tom's ~726 ms rather than the Concrete capture's 366 ms; its centroid,
+envelope-distance and spectral scores were measured before that shared-bed
+change and describe the body calibration.
 
 The metrics use the same definitions as the primary-reference report. The
 T20/T40 window is 5 ms for the low conga and 2 ms for both toms, matching the
@@ -329,7 +333,7 @@ for the captures.
 | Voice | Pitch ref / lib (Hz) | T20 ref / lib (ms) | T40 ref / lib (ms) | End ref / lib (ms) | Centroid ref / lib (Hz) | Env dB | Spec L1 |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Low conga | 147.5→131.0 / 147.0→131.5 | 155 / 150 | 310 / 310 | 355 / 360 | 243 / 160 | 0.89 | 0.071 |
-| Bass tom | 156.5→121.8 / 157.5→106.5 | 120 / 114 | 252 / 236 | 366 / 344 | 413 / 375 | 2.31 | 0.088 |
+| Bass tom | 156.5→121.8 / 156.5→122.0 | 120 / 113 | 252 / 251 | 366 / 726 | 413 / 375 | 2.31 | 0.088 |
 | Tom-tom | 242.5→153.2 / 226.5→148.0 | 74 / 118 | 162 / 300 | 360 / 728 | 662 / 506 | 9.31 | 0.548 |
 
 The low conga and bass tom are the accepted checkpoint voices; the tom-tom
