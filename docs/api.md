@@ -253,7 +253,8 @@ approximation, so half travel reaches the classic 2:1 triplet. The pair keeps
 its straight length, so the bar clock does not drift. Values are clamped into
 0..1. The switch position (`KRYPTON_SWING_ONLY`, `KRYPTON_SWING_ALL_RHYTHMS`)
 decides which patterns the amount applies to; a Swing-button combination
-always applies it for that selection.
+always applies it for that selection. The full timing model, ROM evidence and
+remaining calibration questions are on [swing.md](swing.md).
 
 ## Mixer
 

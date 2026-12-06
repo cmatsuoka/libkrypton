@@ -29,7 +29,7 @@ extern "C" {
 /* Library version. major/minor/patch are packed as 0x00MMmmpp.
  * The plain integer constant keeps KRYPTON_VERSION_NUMBER usable in #if. */
 #define KRYPTON_VERSION_MAJOR 0
-#define KRYPTON_VERSION_MINOR 1
+#define KRYPTON_VERSION_MINOR 2
 #define KRYPTON_VERSION_PATCH 0
 #define KRYPTON_VERSION_NUMBER \
     ((KRYPTON_VERSION_MAJOR << 16) | (KRYPTON_VERSION_MINOR << 8) | \

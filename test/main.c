@@ -3459,6 +3459,12 @@ static int command_panel(void)
     } else {
         ok("full swing is the 71:29 pair with a straight pair length");
     }
+    if (((swung[0] > swung[1] + 1u) || (swung[1] > swung[0] + 1u)) ||
+        ((swung[2] > swung[3] + 1u) || (swung[3] > swung[2] + 1u))) {
+        fail("full swing did not keep the sixteenths within each eighth equal");
+    } else {
+        ok("full swing keeps the sixteenths within each eighth equal");
+    }
     krypton_set_swing((krypton_context)ctx, 0);
 
     /* 5/4 keeps the left lamp on, and the intro and fill-in are one curve. */

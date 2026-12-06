@@ -23,6 +23,19 @@
   notes that an active intro or fill-in forces A10-A9 to `00` until the bar
   line resets.
 
+## Emulation and third-party documentation
+
+- **Cherry Audio, KR-55C User Guide** -
+  <https://docs.cherryaudio.com/pdf/KR-55C%20User%20Guide.pdf>. A software
+  emulation of the KR-55 family. Used as a secondary reference for the
+  documented 50–71% swing range and for operational details not covered by the
+  owner's manual: the next-eighth-note fill start with a truncated fill, and
+  the alternate-fill thresholds. Treat these operational details as
+  emulation-specific unless confirmed by the owner's manual or schematic. It is
+  not treated as authoritative for the original hardware's swing circuit: its
+  "every other 16th note" description conflicts with the decoded ROM and is
+  recorded as an alternative model on [swing.md](swing.md).
+
 ## ROM images
 
 - **Korg KR-55 mask-ROM image** (2 KB, `uPD2316EC-608`). Used as an

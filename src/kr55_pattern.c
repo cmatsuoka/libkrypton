@@ -19,10 +19,11 @@
  * tempos do not drift. Every group, Ballad included, uses the same step clock;
  * the meter only changes how many steps make a measure. Swing is an
  * eighth-note feel on the sixteenth-note grid: the off-beat eighth of each
- * four-step pair starts late, which lengthens the second sixteenth of the
- * on-beat eighth and shortens the second sixteenth of the off-beat eighth by
- * the same amount, so the pair keeps the exact straight duration and the
- * clock still does not drift. The control approximates the panel's
+ * four-step pair starts late, stretching both of its predecessor's
+ * sixteenths and shortening both of its own by half the pair displacement.
+ * The pair keeps the exact straight duration, so the clock still does not
+ * drift, and the two sixteenths inside each eighth remain nearly equal. The
+ * control approximates the panel's
  * reverse-log taper with a 17-point piecewise-linear curve: half travel is
  * the 2:1 triplet and full travel is the 71:29 pair (about 2.45:1).
  */
@@ -135,9 +136,10 @@ static uint32_t swing_displacement_q16(const struct kr55_sequencer *seq)
  * accumulated sub-sample fraction one whole sample at a time. On the
  * sixteenth-note grid the four steps of an eighth-note pair are the on-beat
  * sixteenth, its second sixteenth, the off-beat sixteenth and its second
- * sixteenth. Swing delays the off-beat eighth, lengthening step 1 and
- * shortening step 3 by the same displacement so the pair keeps its straight
- * length. */
+ * sixteenth. Swing delays the off-beat eighth by stretching both sixteenths of
+ * the on-beat eighth and shortening both sixteenths of the off-beat eighth by
+ * half the pair displacement, so the pair keeps its straight length and the
+ * two sixteenths inside each eighth stay nearly equal. */
 static void latch_step(struct kr55_sequencer *seq)
 {
     uint32_t length;
@@ -155,11 +157,17 @@ static void latch_step(struct kr55_sequencer *seq)
             ((uint64_t)seq->step_whole * 2u * swing_displacement_q16(seq) +
              32768u) / 65536u);
         uint32_t phase = seq->step & 3u;
+        uint32_t half = displacement / 2u;
+        uint32_t rest = displacement - half;
 
-        if (phase == 1u) {
-            length += displacement;
-        } else if (phase == 3u) {
-            length = (length > displacement) ? (length - displacement) : 1u;
+        if (phase == 0u) {
+            length += half;
+        } else if (phase == 1u) {
+            length += rest;
+        } else if (phase == 2u) {
+            length = (length > half) ? (length - half) : 1u;
+        } else {
+            length = (length > rest) ? (length - rest) : 1u;
         }
     }
 

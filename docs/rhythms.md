@@ -91,23 +91,9 @@ toms and rimshot routing.
 
 ## Swing
 
-The Swing Beat knob is a Q16 amount from 0 (straight) to 65536 (maximum). In
-`SWING ONLY` it affects the Swing group; in `ALL RHYTHMS` it affects every
-group. A held Swing button applies it to the selected right-hand group
-regardless of the switch.
-
-Swing is an eighth-note feel on the sixteenth-note grid. The four steps of an
-eighth-note pair are the on-beat sixteenth, its second sixteenth, the off-beat
-sixteenth and its second sixteenth; swing delays the off-beat eighth by
-lengthening the second step and shortening the fourth by the same number of
-samples, so the pair keeps the exact straight duration and the clock does not
-drift. This is what makes the Swing group's eighth-note patterns actually
-shuffle. The control is a 17-point piecewise-linear approximation of the
-panel's reverse-log taper: half travel gives the classic 2:1 long-short pair
-(about 66.7%), and full travel gives the 71:29 pair (about 2.45:1), with the
-off-beat eighth delayed by about 0.42 of a straight eighth note. The small
-analog tempo drop seen at high swing settings is deliberately not modeled, so
-the average tempo stays exact.
+The Swing Beat control, the `SWING ONLY` / `ALL RHYTHMS` switch, the Group 10
+auto-swing line, the timing model, and the remaining hardware uncertainties are
+covered in [swing.md](swing.md).
 
 ## Voice codes
 
