@@ -28,8 +28,11 @@
 
 #if KR55_FX_REVERB
 
-/* The damping one-pole coefficient is derived from the Damping parameter. */
-#define KR55_FX_DAMP_BASE_Q16 49152 /* 0.75 */
+/* The damping one-pole coefficient is derived from the Damping parameter.
+ * The base sets the bright end of the range: a higher value pushes the
+ * damping cutoff up, so the high and low frequencies of the tail decay at
+ * more similar rates instead of the highs dropping out first. */
+#define KR55_FX_DAMP_BASE_Q16 54395 /* 0.83 */
 #define KR55_FX_DAMP_RANGE_Q16 39322 /* 0.60 */
 
 /* The room size scales the comb lines from 0.6x to 2.0x. */
