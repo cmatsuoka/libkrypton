@@ -176,24 +176,30 @@ static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
      * depth) is the VCA control feedthrough that amplitude modulates the
      * ting. The wash is the shared white noise high-passed at 180 Hz with
      * its own envelope (2 ms rise, ~28/280 ms fit) and its own end gate at
-     * the recorded ~1.06 s end. */
+     * the recorded ~1.06 s end. A -3 dB mix placement is folded into the
+     * envelope amplitudes and the three path gains below, so the generated
+     * voice itself is quieter and no per-sample gain stage is needed. */
     [KRYPTON_INSTR_CYMBAL] = {
         KR55_ENGINE_CYMBAL,
         0u, 0u, 0u,
-        120000u, 450000u, Q30_PERCENT(70), Q30_PERCENT(16), 800u,
+        120000u, 450000u,
+        (int32_t)(((int64_t)4956 * KR55_Q30_ONE) / 10000),
+        (int32_t)(((int64_t)1133 * KR55_Q30_ONE) / 10000), 800u,
         0,
         70000u, 700000u, Q30_PERCENT(50), Q30_PERCENT(47),
         180u, 3000u,
         (int32_t)(((int64_t)45000 * KR55_Q30_ONE) / 1000000), 2000000u,
         Q16_PERCENT(28), Q16_PERCENT(200),
         0, 0,
-        3600u, 0u, 4800u, Q16_PERCENT(16), 0u, 150u,
+        3600u, 0u, 4800u,
+        (int32_t)(((int64_t)1133 * KR55_Q16_ONE) / 10000), 0u, 150u,
         9000u, Q16_PERCENT(15), 0u,
-         2000u, (int32_t)(((int64_t)30 * KR55_Q16_ONE) / 10000),
+         2000u, (int32_t)(((int64_t)2124 * KR55_Q16_ONE) / 1000000),
         1200u,
         (int32_t)(((int64_t)30000 * KR55_Q30_ONE) / 1000000), 120000u,
         160000u,
-        1600u, 10000u, 1000u, Q16_PERCENT(40),
+        1600u, 10000u, 1000u,
+        (int32_t)(((int64_t)2832 * KR55_Q16_ONE) / 10000),
         .metal_body_nonlinear_gain_q16 = Q16_PERCENT(250),
         .metal_body_nonlinear_hp_hz = 2800u,
          .metal_body_nonlinear_lp_hz = 4500u,

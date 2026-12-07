@@ -557,6 +557,7 @@ wash with the recorded ~9 Hz undulation carries the tail:
 | gate threshold / release | 4.5 % / 3.0 s fit | bounds and fades the metallic tail |
 | attack | 2 ms ting/body, 0.8 ms wash | amplitude ramps |
 | trim | 2.0 (Q16) | restores the level lost to the Ring1 headroom scale |
+| mix placement | -3 dB | folded into the envelope and path gains at setup, no per-sample gain |
 
 The attack transient is the reference's shape: the ting and the strike both
 peak inside the first 5 ms, so every band starts at its maximum and decays.
