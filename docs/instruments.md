@@ -537,7 +537,7 @@ family. A white-noise wash with a slow decay supplies the broadband tail:
                                                                                    ▼
                                                                                  voice
     (×AM) control: |Ring1| ──> LP 3 kHz ──> DC block 20 Hz; ting depth 0.28
-    * the ting path adds +15 % of a 9 kHz high-pass and +40 % of the squared
+    * the ting path adds +15 % of a 9 kHz high-pass and +11 % of the squared
       ting in 5.5-7 kHz; the body adds +25 % of src² in 2.8-4.5 kHz
 ```
 
@@ -546,10 +546,10 @@ family. A white-noise wash with a slow decay supplies the broadband tail:
 | ting fast decay | 120 ms fit (~48 ms) | fast ting VCA stage |
 | ting slow decay | 450 ms fit (~180 ms) | slow ting VCA stage |
 | ting fast / slow amplitude | 0.496 / 0.113 (Q30) | the two ting stages |
-| ting attack | 1.2 ms | amplitude ramp |
+| ting attack | 1.6 ms | amplitude ramp |
 | ting coupling high-pass | 4.8 kHz | C26/R44, the sheet's Ring1 feed |
 | ting air shelf | 9 kHz high-pass, +15 % | lifts the >10 kHz ting tail |
-| ting difference band | squared ting, BP 5.5–7 kHz, ×0.40 | the 14659–{8164,8320,8685} lines |
+| ting difference band | squared ting, BP 5.5–7 kHz, ×0.11 | the 14659–{8164,8320,8685} lines |
 | strike decay | 10 ms fit (~4 ms) | strike-burst VCA |
 | strike low-pass | 1.6 kHz | the recorded strike's low band |
 | strike amplitude | 0.283 (Q16) | strike-burst peak |
