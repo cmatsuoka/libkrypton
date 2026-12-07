@@ -821,6 +821,7 @@ struct kr55_sequencer {
     uint8_t step;            /* current step index */
     uint8_t steps;           /* main pattern length, 0 when none is selected */
     uint8_t active_steps;    /* length of the pattern being played */
+    uint8_t wrap_steps;      /* actual counter boundary; 32 if a shorter reset was missed */
     uint8_t running;
     uint8_t started;         /* the first step has fired */
     uint8_t group;

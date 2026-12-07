@@ -35,6 +35,29 @@ the intro and fill-in. Intro/Fill-in from the stopped state instead arms the
 counter reset so the intro repeats alone, and in 5/4 the two buttons give the
 same one-bar loop because the intro and fill-in share one curve.
 
+## Changing rhythm while running
+
+The step counter is separate from the rhythm address lines, so a running
+selection does not reset the beat. Pressing a different group moves A8-A5
+immediately while the counter keeps its current step. If an intro or fill-in
+is latched, A10-A9 stay at `00` and the new group's corresponding bank-0 figure
+takes over at that same step; the fill does not wait for the next cycle.
+
+The shorter meters reset the counter through a diode matrix that decodes the
+exact terminal state (24 steps for 3/4 and 6/8, 20 for 5/4). It is not a
+greater-or-equal test, so switching to a shorter meter after that step has
+already passed misses the reset. The five-bit counter then runs on to its
+natural 32-step overflow, reading the rest of the new pattern's 32-step slot,
+and locks into the new meter from step zero on the next wrap. A switch made
+before the new reset step behaves normally. The library stores only the played
+tail of a native 24- or 20-step pattern, so the unwritten remainder is modelled
+as silence rather than as unknown ROM bytes.
+
+With `KRYPTON_APPLY_NEXT_CYCLE`, a selection made during a fill takes effect on
+the bar line where that fill ends, so the first main pattern heard afterwards
+is the new rhythm. Changes made in the main pattern keep the older rule: finish
+the current cycle, then start the new selection at step zero.
+
 ## Panel selection and beat
 
 The sixteen group buttons are arranged in two rows of eight. The upper row

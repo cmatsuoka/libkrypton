@@ -140,7 +140,11 @@ int krypton_running(const krypton_context ctx);
 `KRYPTON_VARIATION_NONE` is zero. While the sequencer is running the new
 pattern takes over at the current playhead position, so changing rhythms does
 not restart the beat; while it is stopped the new pattern starts at its first
-step.
+step. If an intro or fill-in is playing, its latch stays set and the new
+group's corresponding figure replaces it at the same step. A switch into a
+shorter meter after its reset step has passed misses that exact-state reset,
+so the playhead runs to the 32-step block boundary before wrapping into the new
+meter.
 
 The owner's manual does not describe simultaneous A/B/C presses, but Electric
 Druid's analysis shows the three switches are a mechanical break-before-make
@@ -163,7 +167,10 @@ when a higher button wins; `BALLAD` has no separate contact and only forces
 4/4. The `a`/`b`/`c` and `SWING` diodes are wired-OR, so every held button
 contributes its voice routing and swing even when it loses the ROM address.
 A running sequencer keeps its playhead; a stopped one starts the selection at
-its first step. A zero mask is not an error: the group pull-downs then hold
+its first step. During an intro or fill-in a running change swaps to the new
+group's corresponding figure in place; a shorter meter whose reset step was
+already passed runs on to the natural 32-step block boundary. A zero mask is
+not an error: the group pull-downs then hold
 A5-A8 low, so the selection falls back to Waltz in 3/4 with every `a`/`b`/`c`
 line low and no auto-swing.
 
@@ -181,19 +188,23 @@ Mini Pops library's `POPS_APPLY_NEXT_CYCLE`. The flag works with all three
 entry points.
 While the sequencer is running the current cycle
 finishes on the old selection and the new one takes over when the last step
-wraps to the first, starting the new pattern at its first step. A later
-deferred call replaces an earlier one, and an immediate selection cancels a
-queued one; a deferred call whose selection already runs clears the pending
-change instead. The takeover also clears an armed intro/fill-in request — a
-fill due on that wrap boundary is dropped, so press the button again once the
-new pattern is running. While stopped the change applies at once, with or
+wraps to the first, starting the new pattern at its first step. If an intro or
+fill-in is already playing, the new selection takes over when that figure ends
+rather than after another main-pattern cycle. A later deferred call replaces
+an earlier one, and an immediate selection cancels a queued one; a deferred
+call whose selection already runs clears the pending change instead. A
+takeover on a main-pattern wrap also clears an armed intro/fill-in request — a
+fill due on that boundary is dropped, so press the button again once the new
+pattern is running. While stopped the change applies at once, with or
 without the flag. To defer a single-group selection, pass that group's bit
 together with `KRYPTON_APPLY_NEXT_CYCLE` to `krypton_select_rhythms()`, or OR
 `KRYPTON_APPLY_NEXT_CYCLE` into the variation of `krypton_select_rhythm()`.
 
 `krypton_set_variation()` changes the A/B/C bank without restarting the
 playhead, like the hardware's bank address lines; the new bank takes over at
-the current step. Or-ing `KRYPTON_APPLY_NEXT_CYCLE` defers a standalone
+the current step. While an intro or fill-in plays, bank 0 is forced for that
+figure and the new bank takes over when the main pattern resumes. Or-ing
+`KRYPTON_APPLY_NEXT_CYCLE` defers a standalone
 bank change to the next cycle while running, and a stopped sequencer applies
 it at once. While a deferred selection is pending, the bank change is folded
 into that pending selection instead: it is not applied to the running pattern

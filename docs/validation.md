@@ -407,6 +407,11 @@ chart:
 - 5/4 shares one intro/fill curve and keeps the left lamp on;
 - selecting a pattern while running keeps the playhead; a stopped selection
   starts at the first step, and the deferred form changes at the cycle wrap;
+- a running selection made during an intro or fill-in swaps to the new group's
+  corresponding figure at the same step; a shorter meter whose exact reset step
+  has already passed runs to the natural 32-step block boundary before wrapping;
+- a deferred selection made during a fill takes over when that fill ends, not
+  after another old main-pattern cycle;
 - a later deferred selection replaces an earlier pending one, and a deferred
   selection that matches the pattern already running clears the pending change;
 - a variation change while a deferred selection is pending retargets that
@@ -498,6 +503,9 @@ another check listed by `make check`; "No" records a known deviation.
 | 23 | The three A/B/C variation switches are a mechanical right-to-left (C → B → A) break-before-make +5V priority chain, so simultaneous presses give C over B over A (A+B plays B). | Electric Druid; service schematic | `resolve_variation_arg()` in `src/kr55.c` | Yes |
 | 24 | While an intro or fill-in plays, the control logic forces A10-A9 to `00` regardless of the held bank, until the bar line resets. | Electric Druid; service schematic | intro/fill playback reads the group's bank-0 figures independently of the latched bank (`active_for_step()`, `step_source()`) | Yes |
 | 25 | The pattern view reports the playhead (`running`, `phase`, `step`, `step_length`) and the Intro/Fill-in lamps in the same snapshot as the grid, so a UI needs one call. | design decision (library API) | `krypton_get_pattern_view()`; `krypton_test --api` | Yes |
+| 26 | The shorter 3/4/6/8 and 5/4 cycles reset the step counter through an exact terminal-state diode decode, not a greater-or-equal test. Switching into a shorter meter after that state has passed misses the reset, so the five-bit counter runs to its natural 32-step overflow and then locks into the new meter. | service schematic (KLM-198 counter and reset diode logic: only a decoded counter state can pull the reset gate) | `wrap_steps` in `apply_selection()`, `apply_variation()` and `advance_step()`; `krypton_test --panel` | Yes, see note c |
+| 27 | A running group change leaves the intro/fill latch set: A5-A8 move immediately, while A9-A10 stay low for the rest of the figure, so the new group's corresponding intro/fill plays from the current step without a counter reset. | service schematic (KLM-198 address lines and intro/fill-in control); owner's manual (intro/fill lamps) | `apply_selection()` keeps `KR55_MODE_INTRO`/`FILL` and swaps `active`/`active_steps`; `krypton_test --panel` | Yes |
+| 28 | A `KRYPTON_APPLY_NEXT_CYCLE` selection made during a fill takes over on the bar line where the fill ends, so the first main pattern heard after the fill is the new rhythm. | consequence of the hardware address behavior and the library's deferred-change semantics | pending selection applied at the transient figure's wrap in `advance_step()`; `krypton_test --panel` | Yes |
 
 Note a: under a forced 3/4 or 6/8 meter (the only case where a stored 16-step
 intro/fill-in half is longer than one measure), a bank-0 half plays its first
@@ -519,6 +527,14 @@ steps of the 20-step bank-0 cycle rerun the beginning of the shorter figure
 instead of anything the hardware would read there. The combination is obscure
 and no reference describes it; this keeps the reads in bounds without
 speculating about the extra bank-0 addresses.
+
+Note c: the library stores a native 3/4 or 5/4 pattern as its 24 or 20 played
+steps, not the unused bytes in the rest of the hardware's 32-step slot. When a
+late switch misses the reset and the playhead enters that tail, the library
+plays silence there (`local_step_voices()` bounds-checks the read). A 32-step
+pattern forced into the shorter meter has all 32 bytes stored, so its tail is
+read normally. The schematic confirms the exact-state reset decode; the content
+Korg burned into the unused tail bytes is not part of the transcribed data.
 
 Note d: the same-frame open/closed hat result is a model reading of the
 set/reset pulse race. The schematic establishes that a later closed hit resets

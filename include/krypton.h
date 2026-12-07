@@ -179,8 +179,12 @@ void krypton_trigger(krypton_context ctx, krypton_instr instr, uint8_t velocity)
  * resolves to the highest bank (C before B before A). While the sequencer is
  * running the new pattern takes over at the current playhead position, so a
  * rhythm change does not restart the beat; while it is stopped the new pattern
- * starts at its first step. OR KRYPTON_APPLY_NEXT_CYCLE into `variation`
- * to finish the current cycle first, exactly as the group-button flag does for
+ * starts at its first step. If an intro or fill-in is playing, the latch stays
+ * set and the new group's corresponding figure takes over at that same step.
+ * A switch into a shorter meter after its reset step has passed misses that
+ * reset, so the playhead runs to the 32-step block boundary before wrapping
+ * into the new meter. OR KRYPTON_APPLY_NEXT_CYCLE into `variation` to finish
+ * the current cycle first, exactly as the group-button flag does for
  * krypton_select_rhythms(). Use krypton_set_variation() to switch banks
  * without changing the group. Passing KRYPTON_VARIATION_NONE selects the
  * group's bank 0, whose intro and fill-in figures loop measure by measure as
@@ -209,12 +213,17 @@ void krypton_select_rhythm(krypton_context ctx, krypton_rhythm_group group,
  *
  * - With KRYPTON_APPLY_NOW (the plain mask), a running sequencer takes the new
  *   pattern at the current playhead position without restarting the beat, and
- *   cancels any pending change.
+ *   cancels any pending change. During an intro or fill-in, the new group's
+ *   corresponding figure replaces the playing one at the same step. If the new
+ *   meter is shorter and its exact reset step has already passed, the counter
+ *   runs to the natural 32-step boundary before wrapping.
  * - With KRYPTON_APPLY_NEXT_CYCLE, the current cycle finishes on the old
  *   selection and the new one takes over when the last step wraps to the
- *   first, starting the new pattern at its first step. A later deferred call
- *   replaces an earlier pending one. The takeover also clears an armed
- *   Intro/Fill-in request: a fill due to play on that wrap boundary is
+ *   first, starting the new pattern at its first step. If an intro or fill-in
+ *   is already playing, the change takes effect when that figure ends rather
+ *   than after another main-pattern cycle. A later deferred call replaces an
+ *   earlier pending one. A takeover on a main-pattern wrap also clears an
+ *   armed Intro/Fill-in request: a fill due to play on that boundary is
  *   dropped, so press the Intro/Fill-in button again once the new pattern is
  *   running.
  *
@@ -234,7 +243,9 @@ void krypton_select_rhythms(krypton_context ctx, uint32_t group_buttons,
 
 /* Switch the A/B/C variation bank of the selected group without restarting the
  * playhead. The new bank takes over at the current step, as the hardware's
- * bank address lines do. While a deferred selection from
+ * bank address lines do; while an intro or fill-in is playing, bank 0 is
+ * forced for that figure and the new bank takes over when it returns to the
+ * main pattern. While a deferred selection from
  * krypton_select_rhythms() is pending, the change is folded into that pending
  * selection instead and takes effect with it at the cycle wrap. OR
  * KRYPTON_APPLY_NEXT_CYCLE into `variation` to defer a standalone bank

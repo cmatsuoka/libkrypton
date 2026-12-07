@@ -3611,6 +3611,150 @@ static int command_panel(void)
         ok("the cycle wraps on the running pattern when pending is cleared");
     }
 
+    /* A rhythm change during a fill takes effect in the fill itself: the
+     * group address lines move under the latched fill state and the step
+     * counter is not reset. */
+    kr55_pattern_select(ctx, (uint8_t)KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
+                        (uint8_t)KRYPTON_VARIATION_B);
+    krypton_start((krypton_context)ctx);
+    krypton_intro_fill((krypton_context)ctx);
+    tick_steps(ctx, 16u);
+    if (ctx->sequencer.mode != (uint8_t)KR55_MODE_FILL) {
+        fail("the fill did not start for the mid-fill selection check");
+    } else {
+        tick_steps(ctx, 3u);
+        kr55_pattern_select(ctx, (uint8_t)KRYPTON_GROUP_5_POPS,
+                            (uint8_t)KRYPTON_VARIATION_A);
+        if ((ctx->sequencer.mode != (uint8_t)KR55_MODE_FILL) ||
+            (ctx->sequencer.group != (uint8_t)KRYPTON_GROUP_5_POPS) ||
+            (ctx->sequencer.step != 3u) ||
+            (ctx->sequencer.active !=
+             kr55_pattern_fill((uint8_t)KRYPTON_GROUP_5_POPS)) ||
+            (ctx->sequencer.active_steps != 16u) ||
+            (ctx->sequencer.wrap_steps != 16u)) {
+            fail("a rhythm change did not swap the running fill in place");
+        } else {
+            ok("a rhythm change swaps the running fill at the same step");
+        }
+
+        /* A different meter switches to that group's one-measure fill. Step
+         * three is still before the new 12-step bar line. */
+        kr55_pattern_select(ctx, (uint8_t)KRYPTON_GROUP_1_WALTZ,
+                            (uint8_t)KRYPTON_VARIATION_A);
+        if ((ctx->sequencer.mode != (uint8_t)KR55_MODE_FILL) ||
+            (ctx->sequencer.group != (uint8_t)KRYPTON_GROUP_1_WALTZ) ||
+            (ctx->sequencer.step != 3u) ||
+            (ctx->sequencer.active !=
+             kr55_pattern_fill((uint8_t)KRYPTON_GROUP_1_WALTZ)) ||
+            (ctx->sequencer.active_steps != 12u) ||
+            (ctx->sequencer.wrap_steps != 12u)) {
+            fail("a meter change did not swap to the new group's fill");
+        } else {
+            ok("a meter change swaps to the new group's one-measure fill");
+        }
+    }
+
+    /* A deferred selection made during a full fill takes over when the fill
+     * ends, not one old main-pattern cycle later. */
+    kr55_pattern_select(ctx, (uint8_t)KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
+                        (uint8_t)KRYPTON_VARIATION_B);
+    krypton_start((krypton_context)ctx);
+    krypton_intro_fill((krypton_context)ctx);
+    tick_steps(ctx, 16u);
+    tick_steps(ctx, 4u);
+    if ((ctx->sequencer.mode != (uint8_t)KR55_MODE_FILL) ||
+        (ctx->sequencer.step != 4u)) {
+        fail("the fill did not reach step four for the deferred check");
+    } else {
+        krypton_select_rhythm(
+            (krypton_context)ctx, KRYPTON_GROUP_5_POPS,
+            (krypton_variation)(KRYPTON_VARIATION_A |
+                                KRYPTON_APPLY_NEXT_CYCLE));
+        if ((ctx->sequencer.pending_valid == 0u) ||
+            (ctx->sequencer.group !=
+             (uint8_t)KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE)) {
+            fail("a NEXT_CYCLE rhythm changed the running fill early");
+        } else {
+            tick_steps(ctx, 12u);
+            if ((ctx->sequencer.pending_valid != 0u) ||
+                (ctx->sequencer.mode != (uint8_t)KR55_MODE_MAIN) ||
+                (ctx->sequencer.group != (uint8_t)KRYPTON_GROUP_5_POPS) ||
+                (ctx->sequencer.step != 0u)) {
+                fail("a NEXT_CYCLE rhythm did not take over after the fill");
+            } else {
+                ok("a NEXT_CYCLE rhythm takes over as soon as the fill ends");
+            }
+        }
+    }
+
+    /* A reset is an exact counter-state decode. Switching to a shorter meter
+     * after its reset point misses the reset, so the playhead runs to the
+     * natural 32-step block boundary before wrapping into the new meter. */
+    kr55_pattern_select(ctx, (uint8_t)KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
+                        (uint8_t)KRYPTON_VARIATION_A);
+    krypton_start((krypton_context)ctx);
+    tick_steps(ctx, 26u);
+    kr55_pattern_select(ctx, (uint8_t)KRYPTON_GROUP_1_WALTZ,
+                        (uint8_t)KRYPTON_VARIATION_A);
+    if ((ctx->sequencer.mode != (uint8_t)KR55_MODE_MAIN) ||
+        (ctx->sequencer.step != 26u) || (ctx->sequencer.steps != 24u) ||
+        (ctx->sequencer.wrap_steps != 32u)) {
+        fail("a late switch to a shorter meter wrapped at the new length");
+    } else {
+        tick_steps(ctx, 5u);
+        if ((ctx->sequencer.step != 31u) ||
+            (ctx->sequencer.wrap_steps != 32u)) {
+            fail("the missed-reset tail did not run to step 31");
+        } else {
+            tick_one_step(ctx);
+            if ((ctx->sequencer.step != 0u) ||
+                (ctx->sequencer.wrap_steps != 24u)) {
+                fail("the missed-reset tail did not wrap at the 32-step block");
+            } else {
+                ok("a late switch to a shorter meter wraps after the block");
+            }
+        }
+    }
+
+    /* Before that reset point the new shorter meter takes over normally. */
+    kr55_pattern_select(ctx, (uint8_t)KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
+                        (uint8_t)KRYPTON_VARIATION_A);
+    krypton_start((krypton_context)ctx);
+    tick_steps(ctx, 10u);
+    kr55_pattern_select(ctx, (uint8_t)KRYPTON_GROUP_1_WALTZ,
+                        (uint8_t)KRYPTON_VARIATION_A);
+    if ((ctx->sequencer.step != 10u) || (ctx->sequencer.steps != 24u) ||
+        (ctx->sequencer.wrap_steps != 24u)) {
+        fail("an early switch to a shorter meter did not keep its reset");
+    } else {
+        tick_steps(ctx, 14u);
+        if ((ctx->sequencer.step != 0u) ||
+            (ctx->sequencer.wrap_steps != 24u)) {
+            fail("the early shorter-meter switch did not wrap at step 24");
+        } else {
+            ok("an early switch to a shorter meter still wraps at its reset");
+        }
+    }
+
+    /* In a fill, a late switch past the new figure's bar line likewise runs to
+     * the 32-step boundary instead of shortening the latched fill. */
+    kr55_pattern_select(ctx, (uint8_t)KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
+                        (uint8_t)KRYPTON_VARIATION_B);
+    krypton_start((krypton_context)ctx);
+    krypton_intro_fill((krypton_context)ctx);
+    tick_steps(ctx, 16u);
+    tick_steps(ctx, 13u);
+    kr55_pattern_select(ctx, (uint8_t)KRYPTON_GROUP_1_WALTZ,
+                        (uint8_t)KRYPTON_VARIATION_A);
+    if ((ctx->sequencer.mode != (uint8_t)KR55_MODE_FILL) ||
+        (ctx->sequencer.step != 13u) ||
+        (ctx->sequencer.active_steps != 12u) ||
+        (ctx->sequencer.wrap_steps != 32u)) {
+        fail("a late fill meter change shortened the latched fill");
+    } else {
+        ok("a late fill meter change runs to the 32-step boundary");
+    }
+
     /* The A/B/C value is a button bitmap. Several pressed buttons resolve to
      * the highest bank, mirroring the selector chain: C beats B beats A. */
     kr55_pattern_select(ctx, (uint8_t)KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
