@@ -188,8 +188,12 @@ finite headroom, so the bus is scaled to unity before the high-pass.
 
 The sheet also routes the board's noise generator through VR10 into the 4070
 network. The model feeds that noise into the summing node band-limited above
-about 6 kHz, so it adds the metallic-band floor and not a low hiss. The level is
-the VR10 trim.
+about 6 kHz, so it adds the metallic-band sideband floor and not a low hiss;
+the level is the VR10 trim. The generator's low-passed red copy is *not*
+injected at baseband: the recorded cymbal's sub-5 kHz band carries no such
+haze, and a baseband red tap measured several decibels too much noise below
+3 kHz on the cymbal one-shot. The hats keep their floor from the same white
+sideband tap band-passed at 10 kHz.
 
 The high oscillator is at 13246 Hz, so the fixed frequencies assume a sample
 rate of at least about 32 kHz. The validated configuration is 44.1 kHz.
@@ -502,76 +506,94 @@ audible end.
 
 ## Cymbal engine
 
-The cymbal is the circuit's passively mixed Ring1 elements: a fast bright
-"ting" VCA re-modulated by Ring1's own low-passed rectifier, a slower body VCA
-and a broadband red-noise wash. The body
-high-pass shapes only the attack transient; the sustained wash stays full-band:
+The cymbal is the circuit's passively mixed Ring1 elements with three VCAs: a
+fast bright "ting" (C26 1 nF / R44 33 K, the sheet's 4.8 kHz coupling), a short
+full-band strike burst that carries the recorded attack's sub-2 kHz kick, and
+the slower body VCA whose band hands over after the attack. A broadband white
+wash with the recorded ~9 Hz undulation carries the tail:
 
 ```text
     ┌───────┐     ┌────────────┐
-    │ Ring1 │─┬──>│ HP 8.5 kHz │─> (×AM) ──> fast "ting" VCA ─┐
-    └───────┘ │   └────────────┘                              ▼
-              │   ┌─────────┐ ┌───────────┐                  (+) ──> gate ──┐
-              └──>│ HP*1.5k │ │ LP 21 kHz │──> body VCA ──────┘             │
-                  └─────────┘ └───────────┘                                 │
-                      ▲                                                     │
-                      └── air shelf: +30 % of a 9 kHz high-pass             │
-    ┌───────────┐                                                           ▼
-    │ red noise │──> HP 2.5 kHz ──> (× wash env, 125/610 ms fit) ──────────(+) ──> voice
-    └───────────┘
-
-    (×AM) control: |Ring1| ──> LP 3 kHz ──> DC block 20 Hz, depth 0.28
-    (* the 1.5 kHz body high-pass is applied only during the attack: the
-       crossfade weight decays over 40 ms, so the sustain keeps the wash.)
+    │ Ring1 │─┬──>│ HP 4.8 kHz │──> (×AM) ──> fast "ting" VCA ───────────┐
+    └───────┘ │   └────────────┘                                         │
+              │   ┌─────────┐  ┌────────────┐                            ▼
+              ├──>│ LP 21k  │─>│ BP 0.15-3k │─> short "strike" VCA ──>(×AM) (+) ─> gate ─┐
+              │   └─────────┘  └────────────┘                            ▲               │
+              │   ┌─────────┐  ┌────────────┐                            │               │
+              └──>│ LP 21k  │─>│ HP 1.5 kHz │──────── body VCA ──────────┘               │
+                  └─────────┘  └────────────┘                                            ▼
+                       ▲   * the crossfade weight starts at unity and             ┌────────────┐
+                       │     decays over ~30 ms: the strike sees the              │ white noise│
+                       │     full band, the sustain the high-passed copy          └─────┬──────┘
+                       └── air shelf: +30 % of a 9 kHz high-pass                        ▼
+                                                                                   (HP 180 Hz)
+                                                                                        │
+                                                                                        ▼
+                                                                                      voice
+    (×AM) control: |Ring1| ──> LP 3 kHz ──> DC block 20 Hz; ting depth 0.28,
+    strike/body depth 0.30 (the difference-tone family and ±beat sidebands)
 ```
 
 | Parameter | Value | Meaning |
 |---|---:|---|
-| fast decay | 130 ms fit (~52 ms) | the "ting" VCA |
+| fast decay | 95 ms fit (~38 ms) | the "ting" VCA |
 | slow decay | 460 ms fit (~184 ms) | body VCA |
-| fast-path amplitude | 0.90 (Q30) | ting VCA gain |
-| body-path weight | 0.10 (Q16) | body VCA gain |
-| body-path high-pass | 1.5 kHz, attack-only (40 ms) | removes the sub-3 kHz thump |
-| body-path low-pass | 21 kHz | keeps the air band up to the capture limit |
+| fast-path amplitude | 0.88 (Q30) | ting VCA gain |
+| body-path weight | 0.14 (Q16) | body VCA gain |
+| strike decay | 54 ms fit (~22 ms) | strike-burst VCA |
+| strike amplitude | 0.56 (Q30) | strike-burst peak |
+| strike band | 150–3000 Hz | the recorded strike's kick band |
+| body high-pass | 1.5 kHz after a ~30 ms crossfade | strike sees full band, sustain high-passed |
+| body low-pass | 21 kHz | keeps the air band up to the capture limit |
 | body air shelf | 9 kHz high-pass, +30 % | lifts the >10 kHz wash |
-| ting coupling high-pass | 8.5 kHz | bright attack, above the mid band |
+| ting coupling high-pass | 4.8 kHz | C26/R44, the sheet's Ring1 feed |
 | ting AM control | abs(Ring1), LP 3 kHz, DC 20 Hz | VCA feedthrough, 0.28 depth (the `rattle_gain` slot) |
-| wash source | shared red noise, HP 2.5 kHz | sub-6 kHz wash floor, no dense sub-2 kHz haze |
-| wash onset / envelope | 80 ms ramp, 125/610 ms fit (60/40 %) | slow noise tail |
-| wash gain | 0.05 (Q16) | wash/metallic balance |
+| strike AM depth | 0.30 | deepens the difference-tone family |
+| wash source | shared white noise, HP 180 Hz | the recorded broadband tail |
+| wash envelope | 2 ms ramp, 70/950 ms fit (55/45 %) | fast rise, long decay |
+| wash gain | 0.012 (Q16) | wash/metallic balance |
+| wash tremolo | 9 Hz sine, depth 0.25 | the recorded wash undulation |
+| wash end gate | 3.0 % / 120 ms fit | bounds the wash tail at the recorded end |
 | gate threshold / release | 4.5 % / 3.0 s fit | bounds and fades the metallic tail |
-| attack | 2 ms | amplitude ramp |
+| attack | 2 ms ting/body, 0.8 ms wash | amplitude ramps |
 | trim | 2.0 (Q16) | restores the level lost to the Ring1 headroom scale |
 
-The body high-pass is a crossfade, not a static filter: at trigger the body is
-high-passed at 1.5 kHz, and the weight decays over 40 ms so the sustained body
-and wash are full-band. That removes the low-frequency attack transient without
-thinning the wash below 6 kHz. The parallel 9 kHz shelf adds the reference's
-rising air-band wash while leaving the mid band alone.
+The attack transient is the reference's shape: the ting and the strike both
+peak inside the first 5 ms, so every band starts at its maximum and decays.
+The strike is band-limited to 150–3000 Hz — the recorded burst's kick sits
+below the ting's brightness — and its ~22 ms decay hands the low band over to
+the wash by ~60 ms. The body crossfade runs the other way now: the weight
+starts at unity (full band behind the strike) and decays over ~30 ms, leaving
+the sustained body high-passed at 1.5 kHz so the wash keeps the low band
+without a sustained sub-2 kHz body rumble. The parallel 9 kHz shelf adds the
+reference's rising air-band wash.
 
-The sub-6 kHz wash is the shared red-noise source high-passed at 2.5 kHz and
-shaped by its own slow envelope; it is added *after* the metallic end gate, so
-the noise tail outlasts the metallic VCA. It has an 80 ms onset ramp, so it does
-not read as part of the low-frequency attack, and a 60/40 short/long envelope
-(125/610 ms fit) that keeps a broadband floor under the metallic ring. The
-2.5 kHz high-pass removes the dense sub-2 kHz noise haze the reference does not
-have while leaving the 2.5–6 kHz floor intact.
+The wash changed source: it is the shared *white* noise (not the red copy)
+high-passed at 180 Hz, so the tail's floor is flat from ~200 Hz to 16 kHz as
+the recorded tail is. It rises within ~2 ms to the recorded plateau (the low
+band sits about 7 dB under its onset peak from ~15 ms on), decays with a ~380
+ms constant, and carries a 9 Hz ±25 % tremolo — the recorded wash's slow
+undulation, which the circuit as drawn does not show. The tremolo's depth
+fades in with the attack crossfade so the onset stays clean. The wash has its
+own end gate (3 % threshold) added after the metallic gate: it outlives the
+metallic tail and ends at the recorded ~1.06 s.
 
-The ting path carries the VCA control feedthrough: `abs(Ring1)` low-passed at
-~3 kHz and DC-blocked, applied with a depth of 0.28 (the shared
-`rattle_gain` slot) as an amplitude modulation on the ting-coupled source
-before the ting envelope. Because the depth signal is DC-blocked it is the
-ring's own beat content, not a static level; that re-modulation is what lifts
-the recorded ±beat sidebands above the tiny direct intermodulation beat lines.
+The ting path carries the VCA control feedthrough as before: `abs(Ring1)`
+low-passed at ~3 kHz and DC-blocked, 0.28 depth on the ting. The same control
+with 0.30 depth amplitude modulates the strike/body copy, which is what
+produces the recorded difference-tone lines and strengthens the ±beat
+sidebands; without it the 0.5–5 kHz band reads as noise between lines instead
+of lines over a floor.
 
-The render measures T20/T40/duration 152/501/1137 ms against the same-method
+The render measures T20/T40/duration 141/508/1135 ms against the same-method
 reference 156/457/1056 ms, and it carries the
-8164/8320/8685/9576/11834/14659 Hz grid. Over the first 0.5 s its octave-band
-shares are 0.0 / 0.0 / 0.1 / 1.6 / 98.3 % against the reference's
-0.0 / 0.0 / 0.1 / 4.3 / 95.6 %. The 2.5–6 kHz noise wash matches the
-reference's low-frequency noise density, and the remaining difference is the
-metallic 3–8 kHz band, which is lower here because the >10 kHz wash was
-deliberately raised.
+8164/8320/8685/9576/11834/14659 Hz grid. Per-band noise floors against the
+reference (30–100 / 100–300 / 300–700 / 700–1250 ms windows, onset-aligned and
+peak-normalised) stay within about ±4 dB on every band. The 0.5–5 kHz
+line/noise contrast is 21–23 dB over the attack, against the reference's
+25–26 dB; the reference's difference-tone lines are still the louder side of
+that gap. The wash's ~9 Hz undulation matches the reference's residual
+spectrum, which peaks at 8.5–10 Hz in the 300–1500 Hz band.
 
 ## Hi-hat engines
 

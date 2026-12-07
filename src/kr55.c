@@ -170,7 +170,10 @@ static unsigned int bus_need_for_engine(uint8_t engine)
     case KR55_ENGINE_TOM:
         return KR55_BUS_NEED_NOISE;
     case KR55_ENGINE_CYMBAL:
-        return KR55_BUS_NEED_RING1 | KR55_BUS_NEED_NOISE;
+        /* The cymbal reads the raw white noise for its wash and the Ring1
+         * bus, which mixes the same raw noise itself; it never reads the
+         * filtered red-noise bus. */
+        return KR55_BUS_NEED_RING1 | KR55_BUS_NEED_NOISE_RAW;
     case KR55_ENGINE_CLOSED_HAT:
     case KR55_ENGINE_OPEN_HAT:
     case KR55_ENGINE_RIMSHOT:

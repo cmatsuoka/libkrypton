@@ -72,13 +72,15 @@ Ranked by the two distance metrics below, the closest matches are the claves
 (0.044, 0.87 dB), the bass drum (0.070, 1.58 dB) and the low conga against its
 second-reference capture (0.071, 0.89 dB), with the cowbell (0.082, 3.05 dB)
 and the bass tom against its second-reference capture (0.088, 2.31 dB) close
-behind. The metallic voices carry the largest spectral distances — the cymbal
-0.186, the closed hat 0.278, the open hat 0.297 — and then the snare at 0.302,
-most of which is the capture's low-frequency pedestal rather than wrong noise
-color. The tom-tom is the clear outlier (0.768 against its Electric Druid
-capture, and 0.548 but a 9.31 dB envelope distance against the
-second-reference high tom), because its two-mode body and trigger click are
-not reproduced.
+behind. The cymbal comes next (0.120, 2.54 dB): its sub-2 kHz noise haze, the
+attack crossfade and the white wash with its recorded ~9 Hz undulation were
+calibrated against the one-shot's per-band floors, and the remaining distance
+sits in the weaker difference-tone lines of the late tail. Then the closed hat
+0.278, the open hat 0.297 and the snare at 0.302, most of which is the
+capture's low-frequency pedestal rather than wrong noise color. The tom-tom is
+the clear outlier (0.768 against its Electric Druid capture, and 0.548 but a
+9.31 dB envelope distance against the second-reference high tom), because its
+two-mode body and trigger click are not reproduced.
 
 | Voice | Peak/centroid (Hz) sample / lib | T20 ms sample / lib | T40 ms sample / lib | Audible end ms sample / lib | Env dB | Spec L1 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -88,7 +90,7 @@ not reproduced.
 | Cowbell | 3721 / 3684 (centroid) | 82 / 81 | 150 / 137 | 202 / 215 | 3.05 | 0.082 |
 | Rimshot | 553 / 520 (centroid) | 12 / 12 | 20 / 20 | 33 / 34 | 0.87 | 0.044 |
 | Claves | 2484 / 2456 (centroid) | 8 / 8 | 10 / 11 | 17 / 16 | 0.86 | 0.004 |
-| Cymbal | — | 150 / 151 | 451 / 500 | 1057 / 1157 | 3.68 | 0.186 |
+| Cymbal | — | 150 / 141 | 451 / 508 | 1057 / 1135 | 2.54 | 0.120 |
 | Closed hat | — | 60 / 61 | 92 / 85 | 107 / 99 | 1.27 | 0.278 |
 | Open hat | — | 225 / 239 | 275 / 277 | 303 / 321 | 1.19 | 0.297 |
 | Tom-tom | 592 / 494 (centroid) | 44 / 117 | 351 / 299 | 710 / 726 | 3.27 | 0.768 |

@@ -354,6 +354,10 @@ struct kr55_buses {
     uint64_t ring1_b_rcp_half[3];
     int32_t ring1_prev[3];
     int32_t ring1_im_prev;
+    /* XOR input bandwidth limit on pair 3's low comparator (see kr55_buses.c):
+     * a one-pole run at the 2x subsample rate, Q30 coefficient and state. */
+    int32_t ring1_pair3_lp_k;
+    int32_t ring1_pair3_lp;
 };
 
 /* Which shared buses a render must generate. krypton_process derives this
@@ -458,13 +462,17 @@ struct kr55_voice {
     struct kr55_env2 cowbell_env;
 
     /* Metallic voices (cymbal and both hats): the shared Ring1 bus through a
-     * per-voice tone filter and VCA. The cymbal uses two independent VCAs (a
-     * fast "ting" and a slow, band-shaped body with an air shelf); the hats
-     * use one two-stage envelope and a band-pass. The open hat is held open by
-     * a flip-flop: a later closed-hat trigger starts a short release on
-     * `cut_gain_q30`. */
+     * per-voice tone filter and VCA. The cymbal uses a fast ting, a short
+     * low-band strike, and a slow band-limited body for the recorded
+     * difference-tone family, plus the white-noise wash with its own end gate;
+     * the hats use one two-stage envelope and a band-pass. The open hat is
+     * held open by a flip-flop: a later closed-hat trigger starts a short
+     * release on `cut_gain_q30`. */
     struct kr55_env2 metal_fast;
     struct kr55_env2 metal_slow;
+    struct kr55_env2 metal_strike;
+    struct kr55_biquad metal_strike_lp;
+    int32_t metal_strike_gain_q16;
     struct kr55_biquad metal_tone;
     struct kr55_biquad metal_hp;
     struct kr55_biquad metal_body_hp;
@@ -473,6 +481,15 @@ struct kr55_voice {
     int32_t metal_body_hp_env_coef_q30;
     int32_t metal_slow_gain_q16;
     int32_t metal_body_air_gain_q16;
+    int32_t metal_body_nonlinear_gain_q16;
+    struct kr55_biquad metal_body_nonlinear_hp;
+    struct kr55_biquad metal_body_nonlinear_lp;
+    int32_t metal_diff_gain_q16;
+    struct kr55_biquad metal_diff_hp;
+    struct kr55_biquad metal_diff_lp;
+    /* The wash bypasses the metallic end gate to keep its long tail, so it
+     * needs its own gate: the recorded one-shot's wash fades out at its end. */
+    struct kr55_end_gate wash_gate;
     int32_t wash_gain_q16;
     int32_t cut_gain_q30;
     int32_t cut_coef_q30;

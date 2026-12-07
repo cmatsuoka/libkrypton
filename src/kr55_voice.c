@@ -72,9 +72,17 @@ struct kr55_voice_config {
     uint32_t metal_body_hp_hz;  /* cymbal body-path high-pass, 0 to bypass */
     uint32_t metal_body_air_hz; /* cymbal body-path air shelf corner, 0 off */
     int32_t metal_body_air_gain_q16; /* cymbal body-path air shelf weight */
-    uint32_t metal_body_hp_us;  /* cymbal attack-only body high-pass time */
+    uint32_t metal_body_hp_us;  /* cymbal body attack crossfade time, 0 = off */
     uint32_t wash_attack_us;    /* cymbal noise-wash onset ramp */
-    int32_t wash_gain_q16;      /* cymbal sub-6 kHz noise-wash weight */
+    int32_t wash_gain_q16;      /* cymbal noise-wash weight */
+    uint32_t env_ting_attack_us; /* cymbal ting VCA attack time constant */
+    int32_t wash_gate_threshold_q30; /* cymbal wash end-gate threshold */
+    uint32_t wash_gate_release_us; /* cymbal wash end-gate release time */
+    uint32_t metal_slow_attack_us; /* cymbal body VCA attack time constant */
+    uint32_t metal_strike_lp_hz;  /* cymbal low-band strike low-pass */
+    uint32_t metal_strike_decay_us; /* cymbal strike decay fit parameter */
+    uint32_t metal_strike_attack_us; /* cymbal strike literal attack tau */
+    int32_t metal_strike_gain_q16; /* cymbal low-band strike level */
 
     int32_t sub_gain_q16;       /* body sub-oscillator mix, tom-tom only */
     int32_t sub_ratio_q16;      /* body sub-oscillator frequency ratio (Q16) */
@@ -90,6 +98,13 @@ struct kr55_voice_config {
     int32_t feed_gain_q16;      /* trigger feedthrough level, Q16 */
     int32_t rim_rail_q16;       /* rimshot clamp rail, fraction of full scale */
     uint32_t rim_hp_hz;         /* rimshot C80/R137 output high-pass corner */
+    int32_t metal_body_nonlinear_gain_q16; /* cymbal cascode-style body gain */
+    uint32_t metal_body_nonlinear_hp_hz;
+    uint32_t metal_body_nonlinear_lp_hz;
+    uint32_t metal_ting_slow_us;
+    int32_t metal_diff_gain_q16; /* cymbal difference-tone band weight */
+    uint32_t metal_diff_hp_hz;
+    uint32_t metal_diff_lp_hz;
 };
 
 /* The bass drum: a 59 -> 54 Hz body over ~25 ms with one ~48 ms decay stage
@@ -131,37 +146,61 @@ static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
         (int32_t)(((int64_t)380000 * KR55_Q30_ONE) / 1000000), 76000u,
         Q16_PERCENT(45), KR55_Q16_ONE
     },
-    /* The cymbal is the shared Ring1 bus through the sheet's VCA chain: a
-     * fast "ting" branch into the ting VCA over a ~48 ms decay, summed with a
-     * slower body branch over a ~180 ms decay. The ting coupling sits at
-     * ~8.5 kHz so the attack carries the reference's >10 kHz tilt instead of
-     * a 4.8 kHz mid band. The body branch keeps a 21 kHz ceiling and uses a
-     * 1.5 kHz high-pass only during the attack: its crossfade weight starts
-     * at unity and decays over 40 ms, so the sub-3 kHz thump is removed but
-     * the sustained body/wash stays full-band. A parallel 9 kHz high-pass at
-     * 30 % adds the reference's rising air-band wash above 10 kHz. The
-     * sub-6 kHz wash is the shared red noise high-passed at 2.5 kHz through
-     * its own 80 ms attack and short/long envelope (125/610 ms fit), added
-     * after the metallic gate so it keeps the recorded noise tail after the
-     * metallic VCA fades without the dense sub-2 kHz haze. The
-     * ~3 kHz low-passed rectifier of Ring1 is the VCA control feedthrough: it
-     * amplitude modulates the metallic path with the ring's own beat
-     * content, which is what produces the strong +/-beat sidebands of the
-     * recorded sample. The end gate closes the metallic tail as the recorded
-     * fade does. */
+    /* The cymbal is the shared Ring1 bus through the sheet's VCA chain:
+     * a fast "ting" over a ~17 ms decay, a short low-passed strike burst
+     * (~4 ms decay: the recorded attack's sub-2 kHz splash, gone quickly),
+     * and the slower body over a ~184 ms decay. The ting coupling sits at
+     * 4.8 kHz (C26 1 nF into R44 33 K, the sheet's Ring1 feed), so the
+     * attack carries the recorded 5-8 kHz floor instead of only the >8 kHz
+     * tilt. The body hands its band over after the attack: the crossfade
+     * weight starts at unity (full band for the strike) and decays over
+     * ~70 ms, leaving the sustained body high-passed at 1.5 kHz, and a
+     * parallel 9 kHz shelf at 30 % keeps the rising air band above 12 kHz.
+     * The strike/body copy is amplitude modulated by the low-passed
+     * rectifier of Ring1 (28 % on the ting, 20 % on the strike/body): the
+     * control feedthrough is what produces the recorded difference-tone
+     * family and its sidebands. The wash is the shared white noise
+     * high-passed at 400 Hz over its own envelope (125/610 ms fit) with a
+     * ~9 Hz tremolo whose depth fades in with the attack crossfade - the
+     * recorded wash's slow undulation, which the circuit as drawn does not
+     * show, as a fitted character element. It enters after the metallic
+     * gate and carries the recorded broadband tail. The end gate closes the
+     * tail as the recorded fade does. */
+    /* The cymbal is the shared Ring1 bus through two VCAs: the fast ting
+     * (C26 1 nF / R44 33 K, the sheet's 4.8 kHz coupling) over a two-stage
+     * decay fitted to the recorded 8-16 kHz grid (fast ~85 ms + slow
+     * ~290 ms at 80/20 %), and a slow body cut to the sub-2.6 kHz band whose
+     * difference-tone lines rise over the first ~100 ms and decay with a
+     * ~300 ms constant, exactly the recorded low-line family's shape. The
+     * rectifier of Ring1 (|RING1| low passed at 3 kHz, DC blocked, 28 %
+     * depth) is the VCA control feedthrough that amplitude modulates the
+     * ting. The wash is the shared white noise high-passed at 180 Hz with
+     * its own envelope (2 ms rise, ~28/280 ms fit) and its own end gate at
+     * the recorded ~1.06 s end. */
     [KRYPTON_INSTR_CYMBAL] = {
         KR55_ENGINE_CYMBAL,
         0u, 0u, 0u,
-        130000u, 460000u, Q30_PERCENT(90), 0, 2000u,
+        120000u, 450000u, Q30_PERCENT(70), Q30_PERCENT(16), 800u,
         0,
-        125000u, 610000u, Q30_PERCENT(60), Q30_PERCENT(40),
-        2500u, 3000u,
-        (int32_t)(((int64_t)45000 * KR55_Q30_ONE) / 1000000), 3000000u,
+        70000u, 700000u, Q30_PERCENT(50), Q30_PERCENT(47),
+        180u, 3000u,
+        (int32_t)(((int64_t)45000 * KR55_Q30_ONE) / 1000000), 2000000u,
         Q16_PERCENT(28), Q16_PERCENT(200),
         0, 0,
-        21000u, 0u, 8500u, Q16_PERCENT(10), 0u, 1500u,
-        9000u, Q16_PERCENT(30), 40000u,
-        80000u, Q16_PERCENT(5)
+        3600u, 0u, 4800u, Q16_PERCENT(16), 0u, 150u,
+        9000u, Q16_PERCENT(15), 0u,
+         2000u, (int32_t)(((int64_t)30 * KR55_Q16_ONE) / 10000),
+        1200u,
+        (int32_t)(((int64_t)30000 * KR55_Q30_ONE) / 1000000), 120000u,
+        160000u,
+        1600u, 10000u, 1000u, Q16_PERCENT(40),
+        .metal_body_nonlinear_gain_q16 = Q16_PERCENT(250),
+        .metal_body_nonlinear_hp_hz = 2800u,
+         .metal_body_nonlinear_lp_hz = 4500u,
+         .metal_ting_slow_us = 450000u,
+         .metal_diff_gain_q16 = Q16_PERCENT(400),
+         .metal_diff_hp_hz = 5500u,
+         .metal_diff_lp_hz = 7000u
     },
     /* The closed hat is the shared Ring1 bus through a ~10 kHz band-pass and a
      * two-speed envelope (15 ms and 45 ms with the slow stage at 50 %), the
@@ -399,7 +438,7 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
 
     kr55_body_init(&voice->body,
                    config->f_start_hz, config->f_end_hz, config->pitch_us,
-                   config->env_fast_us, config->env_slow_us,
+                    config->env_fast_us, config->env_slow_us,
                    config->env_fast_amp_q30, config->env_slow_amp_q30,
                    config->env_attack_us, sample_rate);
     kr55_body_set_start_phase(&voice->body, config->start_phase);
@@ -422,20 +461,35 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
 
     switch (engine) {
     case KR55_ENGINE_CYMBAL:
-        /* Two single-stage VCAs: the ting and the body decay multiply
-         * different signal paths, so they cannot share one summed
-         * envelope. The low-passed rectifier (VCA control feedthrough), its
-         * DC tracker and the end gate complete the sheet's voice. */
+        /* Three shaped paths on the shared bus: ting, short strike, and slow
+         * body. The low-passed rectifier and end gates complete the voice. */
         kr55_env2_set_times(&voice->metal_fast,
-                            config->env_fast_us, config->env_fast_us,
-                            config->env_fast_amp_q30, 0, sample_rate);
-        kr55_env2_set_attack(&voice->metal_fast, config->env_attack_us,
+                            config->env_fast_us, config->metal_ting_slow_us,
+                            config->env_fast_amp_q30,
+                            config->env_slow_amp_q30, sample_rate);
+        kr55_env2_set_attack(&voice->metal_fast, config->env_ting_attack_us,
                              sample_rate);
         kr55_env2_set_times(&voice->metal_slow,
                             config->env_slow_us, config->env_slow_us,
                             KR55_Q30_ONE, 0, sample_rate);
-        kr55_env2_set_attack(&voice->metal_slow, config->env_attack_us,
-                             sample_rate);
+        /* The body VCA's attack is the fit parameter that reproduces the
+         * recorded difference-tone family's slow 100-200 ms rise. */
+        kr55_env2_set_attack(&voice->metal_slow,
+                              config->metal_slow_attack_us, sample_rate);
+        kr55_env2_set_times(&voice->metal_strike,
+                            config->metal_strike_decay_us,
+                            config->metal_strike_decay_us,
+                            KR55_Q30_ONE, 0, sample_rate);
+        kr55_env2_set_attack(&voice->metal_strike,
+                             config->metal_strike_attack_us, sample_rate);
+        kr55_biquad_set_lowpass(&voice->metal_strike_lp,
+                                config->metal_strike_lp_hz, sample_rate);
+        voice->metal_strike_gain_q16 = config->metal_strike_gain_q16;
+        /* The wash gate bounds the wash tail the way the recorded sample's
+         * own end does; its threshold sits below the metallic gate's because
+         * the wash level continues fading two hundred milliseconds longer. */
+        kr55_end_gate_init(&voice->wash_gate, config->wash_gate_threshold_q30,
+                           config->wash_gate_release_us, sample_rate);
         kr55_biquad_set_lowpass(&voice->metal_tone, config->metal_tone_hz,
                                 sample_rate);
         kr55_biquad_set_highpass(&voice->metal_hp, config->metal_hp_hz,
@@ -448,12 +502,26 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
             kr55_biquad_set_highpass(&voice->metal_body_air,
                                      config->metal_body_air_hz, sample_rate);
         }
-        /* The body high-pass shapes only the attack transient: its
-         * crossfade weight starts at unity and decays over
-         * `metal_body_hp_us`, leaving the sustained wash full-band. */
         voice->metal_body_hp_env_coef_q30 =
             kr55_one_pole_coef_us(config->metal_body_hp_us, sample_rate);
         voice->metal_body_air_gain_q16 = config->metal_body_air_gain_q16;
+        voice->metal_diff_gain_q16 = config->metal_diff_gain_q16;
+        if (config->metal_diff_hp_hz != 0u) {
+            kr55_biquad_set_highpass(&voice->metal_diff_hp,
+                                     config->metal_diff_hp_hz, sample_rate);
+        }
+        if (config->metal_diff_lp_hz != 0u) {
+            kr55_biquad_set_lowpass(&voice->metal_diff_lp,
+                                    config->metal_diff_lp_hz, sample_rate);
+        }
+        voice->metal_body_nonlinear_gain_q16 =
+            config->metal_body_nonlinear_gain_q16;
+        kr55_biquad_set_highpass(&voice->metal_body_nonlinear_hp,
+                                 config->metal_body_nonlinear_hp_hz,
+                                 sample_rate);
+        kr55_biquad_set_lowpass(&voice->metal_body_nonlinear_lp,
+                                config->metal_body_nonlinear_lp_hz,
+                                sample_rate);
         /* The sub-6 kHz wash is the shared red noise through its own slow
          * envelope, independent of the metallic VCA chain. */
         kr55_env2_set_times(&voice->noise_env,
@@ -479,12 +547,14 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
         if (voice->trim_q16 != KR55_Q16_ONE) {
             voice->metal_fast.fast_amp =
                 (int32_t)(((int64_t)voice->metal_fast.fast_amp *
-                           (int64_t)voice->trim_q16) >> 16);
+                            (int64_t)voice->trim_q16) >> 16);
             voice->metal_fast.slow_amp =
                 (int32_t)(((int64_t)voice->metal_fast.slow_amp *
                            (int64_t)voice->trim_q16) >> 16);
             voice->metal_slow_gain_q16 =
                 kr55_mul_q16(voice->metal_slow_gain_q16, voice->trim_q16);
+            voice->metal_strike_gain_q16 =
+                kr55_mul_q16(voice->metal_strike_gain_q16, voice->trim_q16);
             voice->wash_gain_q16 =
                 kr55_mul_q16(voice->wash_gain_q16, voice->trim_q16);
             voice->trim_q16 = KR55_Q16_ONE;

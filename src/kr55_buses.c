@@ -58,6 +58,17 @@ static const uint32_t ring1_b_hz[3] = { 261u, 628u, 1413u };
  * XOR. The duty is a Q28 phase threshold. */
 #define RING1_DUTY (PHASE_FULL / 2u)
 
+/* The KLM-199 XOR inputs carry small capacitors (e.g. C202 2.2 nF) against
+ * the comparator source resistance, a one-pole rolloff of the comparator
+ * square before the XOR. Pair 3 is where it matters: its low oscillator's
+ * ninth harmonic (9 x 1413 = 12717 Hz) sits a few hundred Hz under its
+ * 13246 Hz partner, so the XOR product folds a strong difference line at
+ * 529 Hz into the low Ring1 family. The corner is fitted (3.2 kHz is
+ * ~22 kOhm with the 2.2 nF cap): it leaves the 1413 Hz fundamental at
+ * -0.8 dB, suppresses the ninth harmonic by ~11.5 dB, and keeps the six
+ * primary grid peaks within ~1 dB of the unfiltered bus. */
+#define RING1_PAIR3_LP_HZ 3200u
+
 /* Pair weights (Q30 of the normalized sum). Fitted to the recorded grid. */
 static const int32_t ring1_w_q30[3] = {
     (int32_t)(((int64_t)2660 * KR55_Q30_ONE) / 10000),
@@ -86,8 +97,9 @@ static const int32_t ring1_w_q30[3] = {
  * sheet feeds the noise through VR10 into one of the XOR gates, so the metallic
  * bus carries the noise that the recorded open hat and cymbal show as their
  * broadband floor. The level is the VR10 trim, fitted here; it is the same
- * generator the snare and congas use, not a separate synth noise layer. */
-#define RING1_NOISE_Q30 ((int32_t)(((int64_t)13000 * KR55_Q30_ONE) / 100000))
+ * generator the snare and congas use, not a separate synth noise layer. The
+ * band-limited (6 kHz high-passed) white input keeps that floor above the
+ * cymbal body band. */
 
 /* Ring2: the cowbell pair, 716/3826 Hz on the recorded unit (nominal
  * 731/3946 Hz), mixed dry with its XOR. The fitted dry1/dry2/XOR weights are
@@ -192,6 +204,19 @@ static int32_t pulse_square(uint32_t phase, uint32_t inc, uint64_t inc_rcp,
     return kr55_sat_i64_to_i32(value);
 }
 
+/* One-pole coefficient in Q30 for a corner at `corner_hz` in a domain
+ * running at `rate_hz`: 1 - exp(-2*pi*corner/rate), from the truncated
+ * series x - x^2/2 + x^3/6 with x in Q30 (no libm in the library). */
+static int32_t one_pole_coef_q30(uint32_t corner_hz, uint32_t rate_hz)
+{
+    const int64_t two_pi_q30 = 6746518852LL; /* round(2*pi * 2^30) */
+    int64_t x = (two_pi_q30 * (int64_t)corner_hz) / (int64_t)rate_hz;
+    int64_t x2 = (x * x) >> 30;
+    int64_t x3 = (x2 * x) >> 30;
+
+    return (int32_t)(x - x2 / 2 + x3 / 6);
+}
+
 /* One subsample of the pair products. The oversampled phases live in a
  * 2^29-unit accumulator (a 2x finer grid), so the two 2x-domain samples of
  * one output period sit at p29 and p29 + inc, and each Q28 lookup is the
@@ -216,6 +241,16 @@ static void ring1_pair2(struct kr55_buses *buses, uint32_t half, int32_t p[3])
                                    : buses->ring1_b_rcp_half[k];
         int32_t sa = pulse_square(pa, da, ra, RING1_DUTY);
         int32_t sb = pulse_square(pb, db, rb, RING1_DUTY);
+
+        if (k == 2u) {
+            int32_t lp = buses->ring1_pair3_lp;
+            int64_t d = (int64_t)sb - (int64_t)lp;
+
+            lp = (int32_t)((int64_t)lp
+                + ((d * (int64_t)buses->ring1_pair3_lp_k) >> 30));
+            buses->ring1_pair3_lp = lp;
+            sb = lp;
+        }
 
         p[k] = kr55_mul_q31_sat(sa, sb);
     }
@@ -286,18 +321,25 @@ static int32_t ring1_sample(struct kr55_buses *buses, int32_t white)
     sum += ((int64_t)RING1_Q2_Q30 * im) >> 30;
     sum += ((int64_t)RING1_KAPPA_Q30 * (im - im_prev)) >> 30;
 
-    /* The noise enters the 4070 network as one XOR input, so it is switched
-     * (multiplied) by the pair products rather than added at baseband. That
-     * places noise sidebands around each metallic line, which is the recorded
-     * one-shots' broadband floor, instead of a low-frequency hiss. */
+    /* The noise generator enters the 4070 network as one XOR input (via VR10
+     * on the KLM-199 sheet), so it rides on the metallic lines as sidebands
+     * rather than sitting at baseband. The band-limited white input keeps the
+     * sideband floor around the lines without flooding the sub-6 kHz band:
+     * the cymbal body and the recording tail live there, and a raw low-passed
+     * (red) copy of the generator injected at baseband reads as a sub-5 kHz
+     * haze the reference one-shot does not have. */
+    /* The noise generator enters the 4070 network as one XOR input (via VR10
+     * on the KLM-199 sheet), so it rides on the metallic lines as sidebands
+     * rather than sitting at baseband. The band-limited white input keeps the
+     * sideband floor around the lines without flooding the sub-6 kHz band:
+     * the cymbal body and the recording tail live there, and a raw low-passed
+     * (red) copy of the generator injected at baseband reads as a sub-5 kHz
+     * haze the reference one-shot does not have. */
     {
-        /* The noise generator reaches the summing node through the XOR
-         * network's coupling; band-limiting it around the metallic band keeps
-         * the floor on the partials instead of folding the high noise back to
-         * the low band as an audio-rate XOR would. */
-        int32_t nz = kr55_biquad_process(&buses->ring1_noise_hp, white);
+        int32_t nzw = kr55_biquad_process(&buses->ring1_noise_hp, white);
 
-        sum += ((int64_t)RING1_NOISE_Q30 * nz) >> 30;
+         sum += ((int64_t)(((int64_t)32000 * KR55_Q30_ONE) / 100000)) * nzw
+             >> 30;
     }
 
     return kr55_sat_i64_to_i32(((int64_t)RING1_SCALE_Q30 * sum) >> 30);
@@ -364,6 +406,11 @@ void kr55_buses_init(struct kr55_buses *buses, uint32_t sample_rate)
         buses->ring1_p29_b[i] = (uint32_t)(0x2468ACFu * (i + 1u)) * 2u
             & 0x1FFFFFFFu;
     }
+
+    /* Pair 3's low-comparator rolloff runs in the 2x subsample domain. */
+    buses->ring1_pair3_lp_k = one_pole_coef_q30(RING1_PAIR3_LP_HZ,
+                                                sample_rate * 2u);
+    buses->ring1_pair3_lp = 0;
 
     /* Seed the cached pair products with the initial output-domain phases so
      * the first ring1_sample's weighted sum sees the sample it would have

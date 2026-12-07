@@ -32,8 +32,10 @@
  *               into the measured peak train; no dry feed, Ring1 bleed or
  *               separate click.
  *   Claves:     a fixed 2450 Hz sine, mildly clipped, with a fast end gate.
- *   Cymbal:     the shared Ring1 bus through a fast ting VCA and a slow,
- *               low-passed body VCA, summed and high-passed.
+ *   Cymbal:     the shared Ring1 bus through a fast ting VCA, a short
+ *               low-band strike VCA, and a slow body VCA for the
+ *               difference-tone lines, AM'd by the control feedthrough, plus
+ *               the white-noise wash with its own end gate.
  *   Closed hat: the band-passed Ring1 bus through a two-speed envelope, then
  *               an end gate that bounds the tail.
  *   Open hat:   the Ring1 bus through a 900 Hz high-pass and the 10 kHz
@@ -421,34 +423,37 @@ int32_t kr55_engine_claves_process(struct kr55_voice *voice)
  * their per-voice filters and VCAs differ, which is the circuit's structure.
  *
  * The cymbal is the KLM-198 sheet's VCA chain: RING1 through the ting
- * coupling into the dual-PNP VCA with its two-speed trigger envelope, mixed
- * with the wide body copy that carries the cross intermodulation's difference
- * tones. The body copy carries an attack-only high-pass (its crossfade weight
- * decays after the trigger) plus a parallel air-band shelf, so the sub-3 kHz
- * thump is removed without shaping the sustained wash and the >10 kHz band is
- * lifted. A separate red-noise wash with its own slow envelope, added after
- * the metallic gate, supplies the sub-6 kHz noise tail. The rectifier path
- * (|RING1| low passed, DC blocked) is the VCA control feedthrough that amplitude
- * modulates the metallic grid by the beat content of the ring signal
- * itself; its depth is the difference between the tiny intermodulation
- * beat lines and the much stronger +/-beat sidebands in the reference
- * one-shots. The end gate bounds the tail the way the recorded sample's
- * fade does. */
+ * coupling (C26 1 nF / R44 33 K, a 4.8 kHz high-pass) into the dual-PNP
+ * VCA with its two-speed trigger envelope, plus a slow VCA over the
+ * sub-2.6 kHz band whose difference-tone lines rise over the first 100 ms
+ * and decay with a ~300 ms constant - the recorded low-line family. The
+ * rectifier path (|RING1| low passed at 3 kHz, DC blocked, 28 % depth) is
+ * the VCA control feedthrough: it amplitude modulates the ting, producing
+ * the recorded +/-beat sidebands. The wash is the shared white noise
+ * high-passed at 180 Hz over its own slow envelope, added after the
+ * metallic gate behind its own end gate, so it carries the recorded
+ * broadband tail and ends where the recording ends. */
 
 void kr55_engine_cymbal_trigger(struct kr55_voice *voice)
 {
     kr55_env2_trigger(&voice->metal_fast);
     kr55_env2_trigger(&voice->metal_slow);
+    kr55_env2_trigger(&voice->metal_strike);
+    kr55_biquad_clear(&voice->metal_strike_lp);
     kr55_biquad_clear(&voice->metal_hp);
     kr55_biquad_clear(&voice->metal_tone);
     kr55_biquad_clear(&voice->metal_body_hp);
     kr55_biquad_clear(&voice->metal_body_air);
+    kr55_biquad_clear(&voice->metal_body_nonlinear_hp);
+    kr55_biquad_clear(&voice->metal_body_nonlinear_lp);
+    kr55_biquad_clear(&voice->metal_diff_hp);
+    kr55_biquad_clear(&voice->metal_diff_lp);
     kr55_biquad_clear(&voice->out_lp);
     kr55_biquad_clear(&voice->noise_hp);
     kr55_env2_trigger(&voice->noise_env);
-    voice->metal_body_hp_env_q30 = KR55_Q30_ONE;
     kr55_dc_block_reset(&voice->snare_dc);
     kr55_end_gate_reset(&voice->gate);
+    kr55_end_gate_reset(&voice->wash_gate);
 }
 
 int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
@@ -457,62 +462,98 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
     int32_t src = (bus != 0) ? bus->ring1 : 0;
     int32_t ting_src;
     int32_t ting;
-    int32_t body;
-    int32_t body_env;
+    int32_t bed;
+    int32_t nonlinear;
+    int32_t bedenv;
+    int32_t strike_out;
     int32_t am;
     int32_t ting_out;
-    int32_t body_out;
     int32_t gate_value;
     int32_t rect;
     int32_t rect_dc;
-    int32_t body_full;
-    int32_t body_hp;
-    int32_t hp_env;
     int32_t wash;
     int32_t out;
 
+    /* The ting: the sheet's 4.8 kHz coupling, with the air shelf that lifts
+     * the >9 kHz tail to the recorded level. */
     ting_src = (bus != 0) ? kr55_biquad_process(&voice->metal_hp, src) : 0;
-    body_full = (bus != 0) ? kr55_biquad_process(&voice->metal_tone, src) : 0;
-    body_hp = (bus != 0)
-              ? kr55_biquad_process(&voice->metal_body_hp, body_full) : 0;
-
-    /* Apply the body high-pass only while the attack crossfade is open: the
-     * weight starts at unity and decays over `metal_body_hp_us`, so the
-     * sustained wash keeps the full mid band. */
-    hp_env = voice->metal_body_hp_env_q30;
-    body = kr55_sat_add_q31(body_full,
-        kr55_mul_q30(kr55_sat_sub_q31(body_hp, body_full), hp_env));
-    if (hp_env != 0) {
-        int32_t dec = kr55_mul_q30(hp_env,
-                                   voice->metal_body_hp_env_coef_q30);
-
-        voice->metal_body_hp_env_q30 = (dec == 0) ? 0 : hp_env - dec;
-    }
-
     {
         int32_t air = (bus != 0)
-                      ? kr55_biquad_process(&voice->metal_body_air, body) : 0;
+                      ? kr55_biquad_process(&voice->metal_body_air, ting_src)
+                      : 0;
 
-        body = kr55_sat_add_q31(body,
+        ting_src = kr55_sat_add_q31(ting_src,
             kr55_sat_i64_to_i32(kr55_mul_q31_gain(air,
                 voice->metal_body_air_gain_q16)));
     }
-    ting = kr55_env2_process(&voice->metal_fast);
-    body_env = kr55_env2_process(&voice->metal_slow);
 
-    /* The sub-6 kHz wash is the shared red noise, shaped by its own slow
-     * envelope and added after the metallic gate so it keeps its long tail. */
+    /* The squared ting source carries the pair-difference family; the
+     * 5.5-7 kHz band holds the 14659-{8164,8320,8685} lines the recorded
+     * cymbal shows between the ringing 8-10 kHz primaries. */
+    if (voice->metal_diff_gain_q16 != 0) {
+        int32_t diff = kr55_sat_i64_to_i32(
+            ((int64_t)ting_src * (int64_t)ting_src) >> 31);
+
+        diff = kr55_biquad_process(&voice->metal_diff_hp, diff);
+        diff = kr55_biquad_process(&voice->metal_diff_lp, diff);
+        ting_src = kr55_sat_add_q31(ting_src,
+            kr55_sat_i64_to_i32(kr55_mul_q31_gain(diff,
+                voice->metal_diff_gain_q16)));
+    }
+
+    /* The body: the band-limited copy that carries the difference-tone
+     * lines, high-passed at the bus edge and low-passed below the ting. */
+    nonlinear = 0;
+    if (voice->metal_body_nonlinear_gain_q16 != 0) {
+        int32_t square = kr55_sat_i64_to_i32(
+            ((int64_t)src * (int64_t)src) >> 31);
+        nonlinear = kr55_sat_i64_to_i32(kr55_mul_q31_gain(
+            square, voice->metal_body_nonlinear_gain_q16));
+        nonlinear = kr55_biquad_process(&voice->metal_body_nonlinear_hp,
+                                        nonlinear);
+        nonlinear = kr55_biquad_process(&voice->metal_body_nonlinear_lp,
+                                        nonlinear);
+    }
+    bed = (bus != 0) ? kr55_biquad_process(&voice->metal_tone, src) : 0;
+    bed = (bus != 0) ? kr55_biquad_process(&voice->metal_body_hp, bed) : 0;
+    bed = kr55_sat_add_q31(bed, nonlinear);
+
+    ting = kr55_env2_process(&voice->metal_fast);
+    bedenv = kr55_env2_process(&voice->metal_slow);
+
+    /* A short low-passed Ring1 burst supplies the recorded low-band splash at
+     * the hit; the slow bed still supplies the later difference-tone rise.
+     * The strike decays in a few milliseconds, so once its envelope is idle
+     * the filtered burst would only be multiplied by zero: skip the filter
+     * and envelope entirely for the rest of the tail. */
+    strike_out = 0;
+    if (!kr55_env2_idle(&voice->metal_strike)) {
+        strike_out = (bus != 0)
+                     ? kr55_biquad_process(&voice->metal_strike_lp, src) : 0;
+        strike_out = kr55_mul_q30_q31(
+            kr55_env2_process(&voice->metal_strike), strike_out);
+        strike_out = kr55_sat_i64_to_i32(kr55_mul_q31_gain(
+            strike_out, voice->metal_strike_gain_q16));
+    }
+
+    /* The wash is the shared white noise, low-band shaped, over its own
+     * envelope and end gate. */
     {
         int32_t noise = (bus != 0)
-                        ? kr55_biquad_process(&voice->noise_hp, bus->noise) : 0;
+                        ? kr55_biquad_process(&voice->noise_hp, bus->noise_raw)
+                        : 0;
 
         wash = kr55_mul_q30_q31(kr55_env2_process(&voice->noise_env), noise);
+        wash = kr55_mul_q30_q31(
+            kr55_end_gate_process(&voice->wash_gate,
+                                  kr55_env2_level(&voice->noise_env)), wash);
         wash = kr55_sat_i64_to_i32(kr55_mul_q31_gain(wash,
                                                      voice->wash_gain_q16));
     }
 
     /* The VCA control bleed: |Ring1| low passed at ~3 kHz, DC blocked, and
-     * applied as an AM depth on the metallic path. */
+     * applied as an AM depth on the ting path. The control feedthrough puts
+     * the +/-beat sidebands around the metallic lines. */
     rect = kr55_abs_i32(src);
     rect_dc = (bus != 0) ? kr55_biquad_process(&voice->out_lp, rect) : 0;
     rect_dc = kr55_dc_block_process(&voice->snare_dc, rect_dc);
@@ -522,21 +563,26 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
 
     ting_out = kr55_mul_q30_q31(am, ting_src);
     ting_out = kr55_mul_q30_q31(ting, ting_out);
-    body_out = kr55_mul_q30_q31(body_env, body);
-    body_out = kr55_sat_i64_to_i32(kr55_mul_q31_gain(body_out,
-                voice->metal_slow_gain_q16));
 
     gate_value = kr55_end_gate_process(&voice->gate,
                                        kr55_env2_level(&voice->metal_slow));
 
-    out = kr55_mul_q30_q31(gate_value,
-                           kr55_sat_add_q31(ting_out, body_out));
+    out = kr55_sat_add_q31(
+        kr55_mul_q30_q31(gate_value, ting_out),
+        kr55_mul_q30_q31(gate_value,
+            kr55_sat_i64_to_i32(kr55_mul_q31_gain(
+                kr55_mul_q30_q31(bedenv, bed),
+                voice->metal_slow_gain_q16))));
+    out = kr55_sat_add_q31(out,
+                           kr55_mul_q30_q31(gate_value, strike_out));
     out = kr55_sat_add_q31(out, wash);
 
     if (kr55_env2_idle(&voice->metal_fast)
         && kr55_env2_idle(&voice->metal_slow)
+        && kr55_env2_idle(&voice->metal_strike)
         && kr55_env2_idle(&voice->noise_env)
-        && (voice->gate.idle != 0)) {
+        && (voice->gate.idle != 0)
+        && (voice->wash_gate.idle != 0)) {
         voice->active = 0;
     }
 
