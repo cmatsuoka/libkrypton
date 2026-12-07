@@ -68,19 +68,20 @@ as a capture artifact rather than chased in the model.
 ### Envelope and spectral summary
 
 Ranked by the two distance metrics below, the closest matches are the claves
-(L1 0.004, envelope 0.86 dB), the high conga (0.009, 1.12 dB), the rimshot
-(0.044, 0.87 dB), the bass drum (0.070, 1.58 dB) and the low conga against its
-second-reference capture (0.071, 0.89 dB), with the cowbell (0.082, 3.05 dB)
-and the bass tom against its second-reference capture (0.088, 2.31 dB) close
-behind. The cymbal comes next (0.120, 2.54 dB): its sub-2 kHz noise haze, the
-attack crossfade and the white wash with its recorded ~9 Hz undulation were
-calibrated against the one-shot's per-band floors, and the remaining distance
-sits in the weaker difference-tone lines of the late tail. Then the closed hat
-0.278, the open hat 0.297 and the snare at 0.302, most of which is the
-capture's low-frequency pedestal rather than wrong noise color. The tom-tom is
-the clear outlier (0.768 against its Electric Druid capture, and 0.548 but a
-9.31 dB envelope distance against the second-reference high tom), because its
-two-mode body and trigger click are not reproduced.
+(L1 0.004, envelope 0.86 dB), the high conga (0.009, 1.12 dB), the bass drum
+(0.070, 1.58 dB) and the low conga against its second-reference capture
+(0.071, 0.89 dB), with the cowbell (0.082, 3.05 dB) and the bass tom against
+its second-reference capture (0.088, 2.31 dB) close behind. The rimshot
+follows (0.130, 1.45 dB): the clamped-ring model removes the old trigger click
+but leaves a little more 200–800 Hz energy than the capture. The cymbal comes
+next (0.214, 2.94 dB): its three-path model adds the squared-ting and
+squared-source bands, which leave the render about 8 points high in 3–8 kHz
+relative to the capture. Then the closed hat 0.278, the open hat 0.297 and the
+snare at 0.302, most of which is the capture's low-frequency pedestal rather
+than wrong noise color. The tom-tom is the clear outlier (0.768 against its
+Electric Druid capture, and 0.548 but a 9.31 dB envelope distance against the
+second-reference high tom), because its two-mode body and trigger click are
+not reproduced.
 
 | Voice | Peak/centroid (Hz) sample / lib | T20 ms sample / lib | T40 ms sample / lib | Audible end ms sample / lib | Env dB | Spec L1 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -88,9 +89,9 @@ two-mode body and trigger click are not reproduced.
 | Snare | 1349 / 1611 (centroid) | 76 / 75 | 126 / 129 | 210 / 211 | 3.59 | 0.302 |
 | High conga | 192 / 191 (centroid) | 108 / 107 | 231 / 231 | 281 / 283 | 1.12 | 0.009 |
 | Cowbell | 3721 / 3684 (centroid) | 82 / 81 | 150 / 137 | 202 / 215 | 3.05 | 0.082 |
-| Rimshot | 553 / 520 (centroid) | 12 / 12 | 20 / 20 | 33 / 34 | 0.87 | 0.044 |
+| Rimshot | 553 / 520 (centroid) | 12 / 12 | 20 / 20 | 33 / 34 | 1.45 | 0.130 |
 | Claves | 2484 / 2456 (centroid) | 8 / 8 | 10 / 11 | 17 / 16 | 0.86 | 0.004 |
-| Cymbal | — | 150 / 141 | 451 / 508 | 1057 / 1135 | 2.54 | 0.120 |
+| Cymbal | — | 150 / 161 | 451 / 508 | 1057 / 1083 | 2.94 | 0.214 |
 | Closed hat | — | 60 / 61 | 92 / 85 | 107 / 99 | 1.27 | 0.278 |
 | Open hat | — | 225 / 239 | 275 / 277 | 303 / 321 | 1.19 | 0.297 |
 | Tom-tom | 592 / 494 (centroid) | 44 / 117 | 351 / 299 | 710 / 726 | 3.27 | 0.768 |
@@ -152,16 +153,17 @@ energy out of the 800 Hz–3 kHz and 8–22 kHz bands.
 | Band | Sample | Library |
 |---|---:|---:|
 | 0–200 Hz | 0.4 % | 0.0 % |
-| 200–800 Hz | 94.6 % | 94.3 % |
-| 800 Hz–3 kHz | 4.6 % | 5.5 % |
-| 3–8 kHz | 0.18 % | 0.30 % |
+| 200–800 Hz | 94.6 % | 96.1 % |
+| 800 Hz–3 kHz | 4.6 % | 3.7 % |
+| 3–8 kHz | 0.18 % | 0.2 % |
 | 8–22 kHz | 0.14 % | 0.0 % |
 
-The spectrum keeps the fundamental dominant and the octave balance now tracks
-the reference closely. The bridged-T ring is clamped after its envelope into a
-flat rail and then high-passed by the `C80`/`R137` coupling, so the odd
-harmonics and the >2 kHz bursts fade faster than the fundamental just as the
-capture does. The whole-shot correlation is about 0.89 with a 46 % residual.
+The spectrum keeps the fundamental dominant, but the render is about 1.5 points
+high in the 200–800 Hz band and correspondingly low in 800 Hz–3 kHz. The
+bridged-T ring is clamped after its envelope into a flat rail and then
+high-passed by the `C80`/`R137` coupling, so the odd harmonics and the >2 kHz
+bursts fade faster than the fundamental just as the capture does. The
+whole-shot correlation is about 0.89 with a 46 % residual.
 
 **Claves**
 
@@ -225,21 +227,22 @@ capture artifact rather than instrument content (see the snare in
   decaying ring is clamped to a flat rail after its envelope and high-passed at
   ~1.6 kHz, so the harmonics fade faster than the fundamental and the onset
   spike is the first clamped excursion rather than a separate click. The
-  spectral L1 is 0.044 and the centroid is close; T20/T40 and the audible end
+  spectral L1 is 0.130 and the centroid is close; T20/T40 and the audible end
   match within 2 ms (12/20/33 ms against 12/20/33 ms). The octave shares are
-  0.0/94.3/5.5/0.3/0.0 % against the capture's 0.4/94.6/4.6/0.2/0.1 %.
+  0.0/96.1/3.7/0.2/0.0 % against the capture's 0.4/94.6/4.6/0.2/0.1 %, so the
+  remaining spectral delta is a small excess in the 200–800 Hz fundamental.
 - **Claves**: the 2450 Hz line and its small 7350 Hz third harmonic match
   closely; the spectral L1 is 0.004 and the centroid differs by only 28 Hz.
   T20/T40 are 8/11 ms against 8/10 ms and the end is 16 vs 17 ms, all inside
   the short-voice window resolution.
 - **Cymbal**: the six-frequency metallic grid
   (8164/8320/8685/9576/11834/14659 Hz) and the 17485 Hz sum are intact. The
-  1/3-octave L1 is 0.186; the octave bands are 0.0/0.0/0.1/1.6/98.3 % against
-  the capture's 0.0/0.0/0.1/4.3/95.6 %, so the 3–8 kHz share is about 2.5
-  points low and the air band about 3 points high, while the sub-6 kHz noise
-  density matches the capture (200–800 Hz RMS 0.00129 vs 0.00119; 800 Hz–2 kHz
-  0.00171 vs 0.00161). T20/T40/end are 151/500/1157 ms against 150/451/1057
-  ms; the audible end is about 100 ms longer.
+  1/3-octave L1 is 0.214; the octave bands are 0.0/0.0/0.5/12.4/87.0 % against
+  the capture's 0.0/0.0/0.1/4.3/95.5 %, so the added squared-ting and
+  squared-source body bands leave the render about 8 points high in the 3–8 kHz
+  band and correspondingly low in the air band. T20/T40/end are
+  161/508/1083 ms against 150/451/1057 ms; the audible end is about 26 ms
+  longer.
 - **Closed hat**: the grid and the high flatness match the capture closely.
   Octave bands are 0.0/0.0/0.1/5.5/94.4 % against 0.0/0.0/0.1/5.2/94.7 %.
   T20/T40/end are 61/85/99 ms against 60/92/107 ms; the 1/3-octave L1 is

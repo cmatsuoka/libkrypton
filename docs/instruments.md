@@ -186,6 +186,12 @@ derivative of the cross sum weights the IM lines by frequency, which lifts the
 recorded sum family (`f0+f1` = 16480 Hz, `f0+f4` = 20520 Hz). The junction has
 finite headroom, so the bus is scaled to unity before the high-pass.
 
+Pair 2's low comparator carries the KLM-199 XOR input capacitance (a ~2.2 nF
+cap against the ~22 kΩ source, a 3.2 kHz one-pole on its square). It leaves the
+1413 Hz fundamental nearly intact and suppresses its ninth harmonic, whose
+difference against the 13246 Hz partner would otherwise fold a 529 Hz line into
+the low Ring1 family.
+
 The sheet also routes the board's noise generator through VR10 into the 4070
 network. The model feeds that noise into the summing node band-limited above
 about 6 kHz, so it adds the metallic-band sideband floor and not a low hiss;
@@ -252,7 +258,7 @@ pulse that the non-inverting op-amp feeds through to the output:
 | body gain | 0.83 (Q16) | level into the shaper |
 | saturator | a = 200/1024 ≈ 0.195 | second-harmonic drive |
 | DC blocker | 20 Hz | removes the saturator offset |
-| trigger pulse | 0.4 ms rise / 1.4 ms decay, −1.15× body | feedthrough click |
+| trigger pulse | 0.4 ms rise / 1.4 ms decay, 2.8× feed gain (≈ −1.15× body peak) | feedthrough click |
 | trim | unity | fixed output trim |
 
 The decay is a fit parameter, so the effective time constant is about
@@ -269,7 +275,9 @@ the strike; the reference waveform shows it as a negative lobe that peaks about
 0.4 ms after the trigger and returns to zero in roughly 2 ms, before the body's
 first positive peak. It is added after the body's saturator/DC path so it keeps
 its own shape, and it is not a change to the oscillator's start phase: the body
-still begins at the zero crossing and its later lobes match the reference.
+still begins at the zero crossing and its later lobes match the reference. The
+feed envelope runs at a 2.8× gain; the pulse is short enough that it reaches
+the output rail, so it measures about −1.15× the body peak in the render.
 
 See `docs/validation.md` for the measured envelope and spectral distances.
 
@@ -506,95 +514,93 @@ audible end.
 
 ## Cymbal engine
 
-The cymbal is the circuit's passively mixed Ring1 elements with three VCAs: a
-fast bright "ting" (C26 1 nF / R44 33 K, the sheet's 4.8 kHz coupling), a short
-full-band strike burst that carries the recorded attack's sub-2 kHz kick, and
-the slower body VCA whose band hands over after the attack. A broadband white
-wash with the recorded ~9 Hz undulation carries the tail:
+The cymbal is the circuit's passively mixed Ring1 elements split into three
+VCAs: a fast bright "ting" (C26 1 nF / R44 33 K, the sheet's 4.8 kHz
+coupling), a short low-band strike burst that carries the recorded attack's
+sub-2 kHz kick, and the slower body VCA that carries the difference-tone
+family. A white-noise wash with a slow decay supplies the broadband tail:
 
 ```text
     ┌───────┐     ┌────────────┐
-    │ Ring1 │─┬──>│ HP 4.8 kHz │──> (×AM) ──> fast "ting" VCA ───────────┐
-    └───────┘ │   └────────────┘                                         │
-              │   ┌─────────┐  ┌────────────┐                            ▼
-              ├──>│ LP 21k  │─>│ BP 0.15-3k │─> short "strike" VCA ──>(×AM) (+) ─> gate ─┐
-              │   └─────────┘  └────────────┘                            ▲               │
-              │   ┌─────────┐  ┌────────────┐                            │               │
-              └──>│ LP 21k  │─>│ HP 1.5 kHz │──────── body VCA ──────────┘               │
-                  └─────────┘  └────────────┘                                            ▼
-                       ▲   * the crossfade weight starts at unity and             ┌────────────┐
-                       │     decays over ~30 ms: the strike sees the              │ white noise│
-                       │     full band, the sustain the high-passed copy          └─────┬──────┘
-                       └── air shelf: +30 % of a 9 kHz high-pass                        ▼
-                                                                                   (HP 180 Hz)
-                                                                                        │
-                                                                                        ▼
-                                                                                      voice
-    (×AM) control: |Ring1| ──> LP 3 kHz ──> DC block 20 Hz; ting depth 0.28,
-    strike/body depth 0.30 (the difference-tone family and ±beat sidebands)
+    │ Ring1 │─┬──>│ HP 4.8 kHz │──> (×AM) ──> fast "ting" VCA ─────────┐
+    └───────┘ │   └────────────┘                                       │
+              │   ┌─────────┐  ┌────────────┐                          ▼
+              ├──>│ LP 1.6k │─>│   strike   │─> short "strike" VCA ───(+) ─> gate ─┐
+              │   └─────────┘  └────────────┘                          ▲           │
+              │   ┌─────────┐  ┌────────────┐                          │           │
+              └──>│ LP 3.6k │─>│ HP 150 Hz  │──────── body VCA ────────┘           │
+                  └─────────┘  └────────────┘                                      │
+                                                                                   │
+                       ┌─────────────┐  ┌───────────┐                              ▼
+                       │ white noise │─>│ HP 180 Hz │──> wash VCA -> wash gate -> (+)
+                       └─────────────┘  └───────────┘                              │
+                                                                                   ▼
+                                                                                 voice
+    (×AM) control: |Ring1| ──> LP 3 kHz ──> DC block 20 Hz; ting depth 0.28
+    * the ting path adds +15 % of a 9 kHz high-pass and +40 % of the squared
+      ting in 5.5-7 kHz; the body adds +25 % of src² in 2.8-4.5 kHz
 ```
 
 | Parameter | Value | Meaning |
 |---|---:|---|
-| fast decay | 95 ms fit (~38 ms) | the "ting" VCA |
-| slow decay | 460 ms fit (~184 ms) | body VCA |
-| fast-path amplitude | 0.88 (Q30) | ting VCA gain |
-| body-path weight | 0.14 (Q16) | body VCA gain |
-| strike decay | 54 ms fit (~22 ms) | strike-burst VCA |
-| strike amplitude | 0.56 (Q30) | strike-burst peak |
-| strike band | 150–3000 Hz | the recorded strike's kick band |
-| body high-pass | 1.5 kHz after a ~30 ms crossfade | strike sees full band, sustain high-passed |
-| body low-pass | 21 kHz | keeps the air band up to the capture limit |
-| body air shelf | 9 kHz high-pass, +30 % | lifts the >10 kHz wash |
+| ting fast decay | 120 ms fit (~48 ms) | fast ting VCA stage |
+| ting slow decay | 450 ms fit (~180 ms) | slow ting VCA stage |
+| ting fast / slow amplitude | 0.496 / 0.113 (Q30) | the two ting stages |
+| ting attack | 1.2 ms | amplitude ramp |
 | ting coupling high-pass | 4.8 kHz | C26/R44, the sheet's Ring1 feed |
+| ting air shelf | 9 kHz high-pass, +15 % | lifts the >10 kHz ting tail |
+| ting difference band | squared ting, BP 5.5–7 kHz, ×0.40 | the 14659–{8164,8320,8685} lines |
+| strike decay | 10 ms fit (~4 ms) | strike-burst VCA |
+| strike low-pass | 1.6 kHz | the recorded strike's low band |
+| strike amplitude | 0.283 (Q16) | strike-burst peak |
+| body decay | 450 ms fit (~180 ms) | body VCA |
+| body attack | 160 ms | the difference-tone family's slow rise |
+| body band | LP 3.6 kHz, HP 150 Hz | body VCA band |
+| body nonlinear | src² × 0.25, HP 2.8 kHz / LP 4.5 kHz | cascode-style body lines |
+| body weight | 0.113 (Q16) | body VCA gain |
 | ting AM control | abs(Ring1), LP 3 kHz, DC 20 Hz | VCA feedthrough, 0.28 depth (the `rattle_gain` slot) |
-| strike AM depth | 0.30 | deepens the difference-tone family |
 | wash source | shared white noise, HP 180 Hz | the recorded broadband tail |
-| wash envelope | 2 ms ramp, 70/950 ms fit (55/45 %) | fast rise, long decay |
-| wash gain | 0.012 (Q16) | wash/metallic balance |
-| wash tremolo | 9 Hz sine, depth 0.25 | the recorded wash undulation |
+| wash envelope | 2 ms ramp, 70/700 ms fit (50/47 %) | fast rise, long decay |
+| wash gain | 0.0021 (Q16) | wash/metallic balance |
 | wash end gate | 3.0 % / 120 ms fit | bounds the wash tail at the recorded end |
-| gate threshold / release | 4.5 % / 3.0 s fit | bounds and fades the metallic tail |
-| attack | 2 ms ting/body, 0.8 ms wash | amplitude ramps |
+| gate threshold / release | 4.5 % / 2.0 s fit (~0.8 s) | bounds and fades the metallic tail |
 | trim | 2.0 (Q16) | restores the level lost to the Ring1 headroom scale |
 | mix placement | -3 dB | folded into the envelope and path gains at setup, no per-sample gain |
 
+At setup the 2.0 trim and the -3 dB placement fold into the path gains, so the
+ting stages run at 0.991/0.227, the strike at 0.566, the body at 0.227 and the
+wash at 0.0042; no per-sample gain stage is added.
+
 The attack transient is the reference's shape: the ting and the strike both
 peak inside the first 5 ms, so every band starts at its maximum and decays.
-The strike is band-limited to 150–3000 Hz — the recorded burst's kick sits
-below the ting's brightness — and its ~22 ms decay hands the low band over to
-the wash by ~60 ms. The body crossfade runs the other way now: the weight
-starts at unity (full band behind the strike) and decays over ~30 ms, leaving
-the sustained body high-passed at 1.5 kHz so the wash keeps the low band
-without a sustained sub-2 kHz body rumble. The parallel 9 kHz shelf adds the
-reference's rising air-band wash.
+The strike is low-passed at 1.6 kHz — the recorded burst's kick sits below the
+ting's brightness — and its ~4 ms decay hands the low band over to the wash.
+The body keeps the 150 Hz–3.6 kHz band and adds the squared-source band at
+2.8–4.5 kHz, so its difference-tone family rises over the 160 ms attack rather
+than at the strike. The parallel 9 kHz shelf and the squared-ting 5.5–7 kHz
+band add the reference's rising air-band and mid-band lines.
 
-The wash changed source: it is the shared *white* noise (not the red copy)
-high-passed at 180 Hz, so the tail's floor is flat from ~200 Hz to 16 kHz as
-the recorded tail is. It rises within ~2 ms to the recorded plateau (the low
-band sits about 7 dB under its onset peak from ~15 ms on), decays with a ~380
-ms constant, and carries a 9 Hz ±25 % tremolo — the recorded wash's slow
-undulation, which the circuit as drawn does not show. The tremolo's depth
-fades in with the attack crossfade so the onset stays clean. The wash has its
-own end gate (3 % threshold) added after the metallic gate: it outlives the
-metallic tail and ends at the recorded ~1.06 s.
+The wash is the shared *white* noise (not the red copy) high-passed at 180 Hz,
+so the tail's floor is flat from ~200 Hz to 16 kHz as the recorded tail is. It
+rises within ~2 ms and decays through the 70/700 ms fit envelope (50/47 %,
+about 28/280 ms effective). The wash has its own end gate (3 % threshold,
+120 ms fit release) added after the metallic gate: it outlives the metallic
+tail and ends at the recorded ~1.06 s.
 
-The ting path carries the VCA control feedthrough as before: `abs(Ring1)`
-low-passed at ~3 kHz and DC-blocked, 0.28 depth on the ting. The same control
-with 0.30 depth amplitude modulates the strike/body copy, which is what
-produces the recorded difference-tone lines and strengthens the ±beat
-sidebands; without it the 0.5–5 kHz band reads as noise between lines instead
-of lines over a floor.
+The ting path carries the VCA control feedthrough: `abs(Ring1)` low-passed at
+~3 kHz and DC-blocked, 0.28 depth on the ting. That control puts the ±beat
+sidebands around the metallic lines. The strike and body paths are not
+modulated by it in this model; their difference-tone content comes from the
+squared-ring bands instead.
 
-The render measures T20/T40/duration 141/508/1135 ms against the same-method
-reference 156/457/1056 ms, and it carries the
-8164/8320/8685/9576/11834/14659 Hz grid. Per-band noise floors against the
-reference (30–100 / 100–300 / 300–700 / 700–1250 ms windows, onset-aligned and
-peak-normalised) stay within about ±4 dB on every band. The 0.5–5 kHz
-line/noise contrast is 21–23 dB over the attack, against the reference's
-25–26 dB; the reference's difference-tone lines are still the louder side of
-that gap. The wash's ~9 Hz undulation matches the reference's residual
-spectrum, which peaks at 8.5–10 Hz in the 300–1500 Hz band.
+The render measures T20/T40/duration 161/508/1083 ms against the same-method
+reference 150/451/1057 ms, and it carries the
+8164/8320/8685/9576/11834/14659 Hz grid. The octave bands are
+0.0/0.0/0.5/12.4/87.0 % against the reference's 0.0/0.0/0.1/4.3/95.5 %, so the
+added squared-ring bands leave the render about 8 points high in 3–8 kHz and
+correspondingly low in the air band; that is the main remaining spectral
+delta. The 0.5–5 kHz line/noise contrast is 21–23 dB over the attack, against
+the reference's 25–26 dB.
 
 ## Hi-hat engines
 
@@ -697,8 +703,8 @@ separate trigger click, dry feed or Ring1 bleed.
 
 The rendered voice measures T20/T40 12/20 ms and a 33 ms end, with a whole-shot
 correlation of about 0.89 and a residual of 46 % of the reference RMS; the
-octave shares are 0.0/94.3/5.5/0.3/0.0 % against the reference's
-0.3/94.1/5.4/0.2/0.0 %. The early odd harmonics and the 958 Hz (2 × f0) burst
+octave shares are 0.0/96.1/3.7/0.2/0.0 % against the reference's
+0.4/94.6/4.6/0.2/0.1 %. The early odd harmonics and the 958 Hz (2 × f0) burst
 train now emerge from the clamp and output high-pass rather than from a
 synchronous pulse added on top of the body.
 
@@ -826,13 +832,15 @@ follow; their measured effect on the reference comparison is in
 - **Cymbal.** The article's prose describes two elements (a short ting and a
   longer filtered body), while the KLM-199 sheet shows a single cascode PNP
   VCA with a composite envelope and one output high-pass chain. The engine
-  follows the two-element reading with high-/low-pass and air-shelf filters
-  and adds a separate red-noise wash that is not in the circuit. The local
-  investigation found the sheet's VCA nonlinearity is the missing mechanism
-  for the capture's late difference-tone body, and that the schematic switches
-  noise into the XOR network (multiplicative) rather than adding it at the
-  summing node. The engine keeps the linear VCA and additive wash because they
-  match the capture better at present; both are open deltas.
+  follows a three-path reading — ting, strike and body — with the squared-ting
+  difference band and the squared-source body band, and adds a separate
+  white-noise wash that is not in the circuit. The local investigation found
+  the sheet's VCA nonlinearity is the missing mechanism for the capture's late
+  difference-tone body, and that the schematic switches noise into the XOR
+  network (multiplicative) rather than adding it at the summing node. The
+  engine keeps the linear VCA and additive wash because they match the capture
+  better at present; both are open deltas. The added squared-ring bands leave
+  the render brighter in 3–8 kHz than the capture.
 - **Hi-hats.** The Ring1 band-pass and flip-flop hold follow the circuit, but
   the far-too-long analog tail is bounded by an end-gate fade instead of the
   circuit's own decay.
