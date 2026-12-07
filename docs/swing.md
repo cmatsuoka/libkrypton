@@ -198,6 +198,18 @@ network sits in the clock path. The library deliberately keeps every four-step
 group's length exact, so the average tempo does not drift. This is a modeling
 decision, not a claim that the analog clock is drift-free.
 
+### External MIDI clock
+
+**[Design choice]**
+
+When the sequencer follows an external MIDI clock
+(`krypton_set_tempo(ctx, 0, 0)` and `krypton_clock_tick()`), the amount knob is
+ignored and swing is locked to the half-travel 2:1 triplet. The Swing Beat
+switch and a held Swing button still decide *which* patterns swing; only the
+amount is fixed. The 24-PPQN schedule, the 8/8/4/4 clocks and the sample-accuracy
+contract are on [midi.md](midi.md#swing-under-the-external-clock). The variable
+taper above remains the behaviour of the internal sample clock.
+
 ## Why the symmetric split was chosen
 
 **[Design choice]**

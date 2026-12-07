@@ -410,8 +410,32 @@ void krypton_intro_fill(krypton_context ctx);
 unsigned int krypton_intro_fill_lamps(const krypton_context ctx);
 
 /* Set the tempo as a whole BPM value plus a Q16 fraction of a BPM. The tempo
- * is clamped to the panel range of 38..380 BPM. */
+ * is clamped to the panel range of 38..380 BPM.
+ *
+ * (0, 0) is the sentinel of the external MIDI clock: the sample clock stops
+ * advancing the playhead and krypton_clock_tick() drives the steps. Any other
+ * value (including (0, n) with n > 0) resumes the internal clock. */
 void krypton_set_tempo(krypton_context ctx, uint16_t bpm, uint16_t frac_q16);
+
+/* Feed one external MIDI clock (24 clocks per quarter note), the way a host
+ * that follows an incoming MIDI clock would. The first clock after a start
+ * fires the first step; the clock that completes the step in play advances
+ * the playhead and fires the next step, so a call is a step boundary exactly
+ * when the step's clock count is reached.
+ *
+ * This only acts while the external clock is entered with
+ * krypton_set_tempo(ctx, 0, 0), the transport runs and a pattern is selected;
+ * otherwise it does nothing. The caller feeds each clock at the sample
+ * boundary where it arrives (between krypton_process() calls), so the trigger
+ * is evaluated before that sample is rendered. The library is not thread-safe:
+ * do not call this while krypton_process() runs on another thread.
+ *
+ * The external clock is fixed at 24 PPQN. The Swing Beat switch still selects
+ * which patterns swing, but the amount knob is ignored and the swing is locked
+ * to the classic 2:1 triplet. A straight sixteenth is 6 clocks and the triplet
+ * schedule is 8, 8, 4, 4 clocks, so a quarter is exactly 24 clocks and the step
+ * grid cannot drift against the incoming clock. */
+void krypton_clock_tick(krypton_context ctx);
 
 /* Set the swing amount in Q16. Zero is a straight sixteenth-note grid; 65536
  * is the maximum feel, a 71:29 long-short pair of eighth notes (about 2.45:1,
@@ -420,7 +444,9 @@ void krypton_set_tempo(krypton_context ctx, uint16_t bpm, uint16_t frac_q16);
  * piecewise-linear approximation: half travel reaches the classic 2:1
  * triplet. The pair keeps its straight length, so the bar clock does not
  * drift. Values above 65536 are clamped to the maximum and negative values to
- * zero. The result is applied from the next step boundary. */
+ * zero. The result is applied from the next step boundary. While the external
+ * clock drives the sequencer the amount is ignored and the swing is fixed at
+ * the 2:1 triplet; see krypton_clock_tick(). */
 void krypton_set_swing(krypton_context ctx, int32_t swing_q16);
 
 /* Select the Swing Beat switch position. The default is KRYPTON_SWING_ONLY.

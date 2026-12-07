@@ -417,7 +417,13 @@ void krypton_process(krypton_context handle, int16_t *stereo_out, size_t frames)
         size_t block = (remain < KR55_BLOCK_FRAMES) ? remain
                                                    : KR55_BLOCK_FRAMES;
 
-        if (ctx->sequencer.running != 0u) {
+        /* Under the external clock the playhead is advanced by
+         * krypton_clock_tick() between process calls, so the sample clock
+         * only renders here and never counts steps down. This mirrors the
+         * sibling library, where mp7_pattern_tick() stands still in external
+         * clock mode and the host fires each step. */
+        if ((ctx->sequencer.running != 0u) &&
+            (ctx->sequencer.external_clock == 0u)) {
             struct kr55_sequencer *seq = &ctx->sequencer;
             int started = (seq->active != 0) && (seq->active_steps != 0u) &&
                           (seq->started != 0u);
@@ -687,6 +693,11 @@ void krypton_set_tempo(krypton_context handle, uint16_t bpm, uint16_t frac_q16)
         return;
     }
     kr55_pattern_set_tempo(ctx, ((uint32_t)bpm * 65536u) + (uint32_t)frac_q16);
+}
+
+void krypton_clock_tick(krypton_context handle)
+{
+    kr55_pattern_clock_tick((struct kr55_context_s *)handle);
 }
 
 void krypton_set_swing(krypton_context handle, int32_t swing_q16)

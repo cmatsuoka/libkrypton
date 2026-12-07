@@ -781,6 +781,11 @@ uint8_t kr55_pattern_read_step(uint8_t meter, uint8_t stored_steps,
 #define KR55_MIN_TEMPO_Q16 (38u * 65536u)
 #define KR55_MAX_TEMPO_Q16 (380u * 65536u)
 
+/* External MIDI clock: 24 clocks per quarter note. One straight sixteenth is
+ * six clocks, and the fixed 2:1 triplet under the external clock is 8, 8, 4,
+ * 4 clocks, so the whole schedule is exact integers and cannot drift. */
+#define KR55_CLOCK_PPQN 24u
+
 /* The intro/fill-in button drives a two-lamp state machine. A stopped press
  * plays the group's intro and then falls into the main pattern; a running
  * press requests a fill-in at the next measure, or the short intro fill once
@@ -818,6 +823,9 @@ struct kr55_sequencer {
     uint32_t step_samples;   /* length of the step in play */
     uint32_t step_pos;       /* samples left in the step in play */
     uint32_t swing_q16;      /* swing amount, 0..65536 */
+    uint8_t external_clock;  /* steps arrive from krypton_clock_tick() */
+    uint8_t clock_ticks;     /* MIDI clocks counted into the step in play */
+    uint8_t clock_step_ticks; /* MIDI clocks the step in play lasts */
     uint8_t step;            /* current step index */
     uint8_t steps;           /* main pattern length, 0 when none is selected */
     uint8_t active_steps;    /* length of the pattern being played */
@@ -869,6 +877,10 @@ void kr55_pattern_set_swing(struct kr55_context_s *ctx, int32_t swing_q16);
 void kr55_pattern_set_swing_mode(struct kr55_context_s *ctx, uint8_t mode);
 /* Advance the clock by one sample. Returns non-zero when a step fired. */
 uint8_t kr55_pattern_tick(struct kr55_context_s *ctx);
+/* Feed one external MIDI clock (24 PPQN). Advances and fires a step on the
+ * clock that completes the one in play. A no-op unless the external clock is
+ * active and the transport is running. */
+void kr55_pattern_clock_tick(struct kr55_context_s *ctx);
 
 /* Trigger an instrument with the panel's cross-voice rules. The shared
  * conga/tom channels cannot ring together: congas and toms are alternate modes

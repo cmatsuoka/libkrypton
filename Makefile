@@ -125,6 +125,7 @@ check: $(TEST) $(EXAMPLE)
 	./$(TEST) --rhythm $(BUILD)/rumba.wav
 	./$(TEST) --intro-fill $(BUILD)/rumba-intro-fill.wav
 	./$(TEST) --panel
+	./$(TEST) --sync
 	./$(TEST) --rhythms
 	./$(TEST) --api
 	./$(EXAMPLE) 4 b 120 2 $(BUILD)/play_rhythm.wav

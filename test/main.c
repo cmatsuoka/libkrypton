@@ -3969,6 +3969,190 @@ static int command_panel(void)
     return failures == 0 ? 0 : 1;
 }
 
+/* Clocks until the playhead (or the intro/fill phase) leaves its current
+ * position. The external clock has already fired the step in play. */
+static unsigned int clocks_to_next_step(struct kr55_context_s *ctx)
+{
+    uint8_t step = ctx->sequencer.step;
+    uint8_t mode = ctx->sequencer.mode;
+    unsigned int count = 0u;
+
+    while ((count < 64u) && (ctx->sequencer.running != 0u) &&
+           (ctx->sequencer.step == step) &&
+           (ctx->sequencer.mode == mode)) {
+        krypton_clock_tick((krypton_context)ctx);
+        count++;
+    }
+    return count;
+}
+
+static void sync_start(struct kr55_context_s *ctx, krypton_rhythm_group group,
+                       krypton_variation variation)
+{
+    kr55_pattern_select(ctx, (uint8_t)group, (uint8_t)variation);
+    krypton_start((krypton_context)ctx);
+    krypton_set_tempo((krypton_context)ctx, 0u, 0u);
+}
+
+static int command_sync(void)
+{
+    struct kr55_context_s *ctx = context_new();
+    int16_t stereo[256];
+    unsigned int i;
+    unsigned int count;
+    uint8_t step;
+    uint32_t samples;
+
+    kr55_init(ctx, 0);
+
+    /* The zero tempo is the external clock sentinel. */
+    krypton_set_tempo((krypton_context)ctx, 120u, 0u);
+    if (ctx->sequencer.external_clock != 0u) {
+        fail("a real tempo left the external clock on");
+    } else {
+        ok("a real tempo keeps the internal clock");
+    }
+    krypton_set_tempo((krypton_context)ctx, 0u, 0u);
+    if ((ctx->sequencer.external_clock == 0u) ||
+        (ctx->sequencer.tempo_q16 != 0u)) {
+        fail("krypton_set_tempo(0, 0) did not enter the external clock");
+    } else {
+        ok("krypton_set_tempo(0, 0) enters the external clock");
+    }
+    krypton_set_tempo((krypton_context)ctx, 0u, 1u);
+    if (ctx->sequencer.external_clock != 0u) {
+        fail("krypton_set_tempo(0, 1) did not resume the internal clock");
+    } else {
+        ok("a zero BPM with a fraction is not the external sentinel");
+    }
+
+    /* Rendering never moves the playhead under the external clock. */
+    sync_start(ctx, KRYPTON_GROUP_14_ROCK_1_2_3, KRYPTON_VARIATION_A);
+    step = ctx->sequencer.step;
+    for (i = 0u; i < 16u; i++) {
+        krypton_process((krypton_context)ctx, stereo, 128u);
+    }
+    if (ctx->sequencer.step != step) {
+        fail("krypton_process() moved the playhead under the external clock");
+    } else {
+        ok("the external clock stands still between MIDI clocks");
+    }
+
+    /* The first clock fires step 0; a straight step is six clocks. */
+    krypton_set_swing_mode((krypton_context)ctx, KRYPTON_SWING_ONLY);
+    krypton_set_swing((krypton_context)ctx, 0);
+    sync_start(ctx, KRYPTON_GROUP_14_ROCK_1_2_3, KRYPTON_VARIATION_A);
+    krypton_clock_tick((krypton_context)ctx);
+    if ((ctx->sequencer.started == 0u) || (ctx->sequencer.step != 0u)) {
+        fail("the first MIDI clock did not fire the first step");
+    } else {
+        ok("the first MIDI clock fires the first step");
+    }
+    if (clocks_to_next_step(ctx) != 6u) {
+        fail("a straight synced step is not six clocks");
+    } else {
+        ok("a straight synced step is six clocks");
+    }
+
+    /* ALL RHYTHMS locks the swing to 2:1 even with the knob at zero. */
+    krypton_set_swing_mode((krypton_context)ctx, KRYPTON_SWING_ALL_RHYTHMS);
+    krypton_set_swing((krypton_context)ctx, 0);
+    sync_start(ctx, KRYPTON_GROUP_14_ROCK_1_2_3, KRYPTON_VARIATION_A);
+    krypton_clock_tick((krypton_context)ctx);
+    if ((clocks_to_next_step(ctx) != 8u) ||
+        (clocks_to_next_step(ctx) != 8u) ||
+        (clocks_to_next_step(ctx) != 4u) ||
+        (clocks_to_next_step(ctx) != 4u)) {
+        fail("the synced 2:1 schedule is not 8, 8, 4, 4 clocks");
+    } else {
+        ok("the synced 2:1 schedule is 8, 8, 4, 4 clocks");
+    }
+
+    /* SWING ONLY still scopes the fixed 2:1 to the Swing group. */
+    krypton_set_swing_mode((krypton_context)ctx, KRYPTON_SWING_ONLY);
+    sync_start(ctx, KRYPTON_GROUP_14_ROCK_1_2_3, KRYPTON_VARIATION_A);
+    krypton_clock_tick((krypton_context)ctx);
+    if (clocks_to_next_step(ctx) != 6u) {
+        fail("SWING ONLY swung a non-swing group under the external clock");
+    } else {
+        ok("SWING ONLY keeps a non-swing group straight under the external clock");
+    }
+
+    sync_start(ctx, KRYPTON_GROUP_10_SWING, KRYPTON_VARIATION_A);
+    krypton_clock_tick((krypton_context)ctx);
+    if (clocks_to_next_step(ctx) != 8u) {
+        fail("SWING ONLY did not swing the Swing group under the external clock");
+    } else {
+        ok("SWING ONLY swings the Swing group under the external clock");
+    }
+
+    /* Leaving the external clock resumes the sample clock. */
+    krypton_set_tempo((krypton_context)ctx, 120u, 0u);
+    step = ctx->sequencer.step;
+    for (i = 0u; i < 40000u; i++) {
+        (void)kr55_pattern_tick(ctx);
+    }
+    if (ctx->sequencer.step == step) {
+        fail("leaving the external clock did not resume the sample clock");
+    } else {
+        ok("leaving the external clock resumes the sample clock");
+    }
+
+    /* A mid-run switch into the external clock lets the step in play run its
+     * full length on the MIDI clock grid; the first clock must not cut it. */
+    krypton_stop((krypton_context)ctx);
+    krypton_set_tempo((krypton_context)ctx, 120u, 0u);
+    kr55_pattern_select(ctx, (uint8_t)KRYPTON_GROUP_14_ROCK_1_2_3,
+                        (uint8_t)KRYPTON_VARIATION_A);
+    krypton_start((krypton_context)ctx);
+    (void)kr55_pattern_tick(ctx);
+    (void)kr55_pattern_tick(ctx);
+    krypton_set_tempo((krypton_context)ctx, 0u, 0u);
+    if (clocks_to_next_step(ctx) != 6u) {
+        fail("the first clock cut the step in play at the switch");
+    } else {
+        ok("a mid-run switch lets the step in play finish its length");
+    }
+
+    /* Re-asserting the sentinel mid-step does not restart the clock count.
+     * The first clock fires the step; the next three count into its six. */
+    sync_start(ctx, KRYPTON_GROUP_14_ROCK_1_2_3, KRYPTON_VARIATION_A);
+    krypton_clock_tick((krypton_context)ctx);
+    krypton_clock_tick((krypton_context)ctx);
+    krypton_clock_tick((krypton_context)ctx);
+    krypton_clock_tick((krypton_context)ctx);
+    krypton_set_tempo((krypton_context)ctx, 0u, 0u);
+    if (clocks_to_next_step(ctx) != 3u) {
+        fail("re-asserting the sentinel restarted the step in play");
+    } else {
+        ok("re-asserting the sentinel keeps the step in play on its grid");
+    }
+
+    /* A mid-run switch back to the internal clock lets the step in play run
+     * its full length at the new tempo; the first sample must not cut it. */
+    sync_start(ctx, KRYPTON_GROUP_14_ROCK_1_2_3, KRYPTON_VARIATION_A);
+    krypton_clock_tick((krypton_context)ctx);
+    krypton_clock_tick((krypton_context)ctx);
+    krypton_clock_tick((krypton_context)ctx);
+    krypton_set_tempo((krypton_context)ctx, 120u, 0u);
+    step = ctx->sequencer.step;
+    samples = ctx->sequencer.step_samples;
+    count = 0u;
+    while ((count < 100000u) && (ctx->sequencer.running != 0u) &&
+           (ctx->sequencer.step == step)) {
+        (void)kr55_pattern_tick(ctx);
+        count++;
+    }
+    if (count != samples) {
+        fail("the first sample cut the step in play at the switch");
+    } else {
+        ok("leaving the external clock lets the step in play finish its length");
+    }
+
+    free(ctx);
+    return failures == 0 ? 0 : 1;
+}
+
 static int command_intro_fill(const char *path)
 {
     static const struct {
@@ -5122,6 +5306,8 @@ static void usage(const char *program)
            "                     (default: build/rumba-intro-fill.wav)\n"
            "  --panel            verify the panel priority, beat and swing\n"
            "                     rules, the step clock and the tempo range\n"
+           "  --sync             verify the external 24-PPQN clock and the\n"
+           "                     fixed 2:1 swing under it\n"
            "  --rhythms          check every main rhythm and intro/fill-in table\n"
            "  --api              exercise every public entry point, range\n"
            "                     clamping, reset-to-default and the pattern\n"
@@ -5221,6 +5407,9 @@ int main(int argc, char **argv)
     }
     if (strcmp(command, "--panel") == 0) {
         return command_panel();
+    }
+    if (strcmp(command, "--sync") == 0) {
+        return command_sync();
     }
     if (strcmp(command, "--rhythms") == 0) {
         return command_rhythms();

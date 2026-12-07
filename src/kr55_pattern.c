@@ -87,6 +87,18 @@ static int swing_is_active(const struct kr55_sequencer *seq)
     return seq->swing_auto != 0u;
 }
 
+/* Under the external clock the knob is ignored: whenever the switch or a held
+ * Swing button makes swing apply, the amount is the fixed 2:1 triplet. The
+ * scope rules are the same as the sample clock's, so SWING_ONLY still limits
+ * swing to the Swing group and ALL_RHYTHMS still applies it everywhere. */
+static int swing_is_active_external(const struct kr55_sequencer *seq)
+{
+    if (seq->swing_mode == (uint8_t)KRYPTON_SWING_ALL_RHYTHMS) {
+        return 1;
+    }
+    return seq->swing_auto != 0u;
+}
+
 /* The swing displacement as a fraction of an eighth note, in Q16. The panel's
  * SWING BEAT pot is a reverse-log (C-taper) control, so its resistance rises
  * steeply at first and then flattens. Model its resistance fraction as
@@ -132,6 +144,22 @@ static uint32_t swing_displacement_q16(const struct kr55_sequencer *seq)
             ((uint64_t)(next - displacement) * fraction + 32768u) / 65536u);
     }
     return displacement;
+}
+
+/* Clocks the step at `phase` lasts under the external clock. A straight
+ * sixteenth is PPQN/4 clocks; the fixed 2:1 triplet stretches the two on-beat
+ * sixteenths to PPQN/3 and shortens the two off-beat ones to PPQN/6. At the
+ * fixed 24 PPQN that is 8, 8, 4, 4, so a quarter is exactly 24 clocks and the
+ * schedule cannot drift against the MIDI clock. */
+static uint8_t clock_step_ticks(const struct kr55_sequencer *seq, uint8_t phase)
+{
+    phase &= 3u;
+
+    if (swing_is_active_external(seq) != 0) {
+        return (uint8_t)((phase < 2u) ? (KR55_CLOCK_PPQN / 3u)
+                                      : (KR55_CLOCK_PPQN / 6u));
+    }
+    return (uint8_t)(KR55_CLOCK_PPQN / 4u);
 }
 
 /* Latch the whole-sample length of the step that is starting and hand the
@@ -224,6 +252,12 @@ static void update_step_period(struct kr55_context_s *ctx)
     if (ctx == 0) {
         return;
     }
+    /* The beat period is dormant under the external clock: tempo_q16 is zero
+     * there, and a selection change must not try to divide by it. Leaving the
+     * external clock calls this again from a real tempo. */
+    if (ctx->sequencer.external_clock != 0u) {
+        return;
+    }
     set_step_period(&ctx->sequencer, step_period_num(ctx),
                     ctx->sequencer.tempo_q16);
 }
@@ -231,11 +265,41 @@ static void update_step_period(struct kr55_context_s *ctx)
 void kr55_pattern_set_tempo(struct kr55_context_s *ctx, uint32_t tempo_q16)
 {
     struct kr55_sequencer *seq;
+    uint8_t was_external;
 
     if (ctx == 0) {
         return;
     }
     seq = &ctx->sequencer;
+    was_external = seq->external_clock;
+
+    /* A zero tempo is the sentinel of the external clock: the sample clock
+     * stops moving the playhead and krypton_clock_tick() drives the steps.
+     * Any other value (including a zero BPM with a non-zero fraction) resumes
+     * the internal sample clock, the same rule the sibling library uses. */
+    if (tempo_q16 == 0u) {
+        if (was_external != 0u) {
+            /* Already external: re-asserting the sentinel must not restart
+             * the clock counters of the step in play. */
+            return;
+        }
+        seq->external_clock = 1u;
+        seq->tempo_q16 = 0u;
+        if ((seq->running != 0u) && (seq->started != 0u)) {
+            /* A step is in play: its length was counted in samples and is
+             * unknowable to the arriving clocks. Let it restart its full
+             * length on the MIDI clock grid instead of cutting it short at
+             * the first clock. */
+            seq->clock_ticks = 0u;
+            seq->clock_step_ticks = clock_step_ticks(seq, seq->step);
+            return;
+        }
+        seq->clock_ticks = 0u;
+        seq->clock_step_ticks = 0u;
+        return;
+    }
+
+    seq->external_clock = 0u;
 
     if (tempo_q16 < KR55_MIN_TEMPO_Q16) {
         tempo_q16 = KR55_MIN_TEMPO_Q16;
@@ -246,6 +310,14 @@ void kr55_pattern_set_tempo(struct kr55_context_s *ctx, uint32_t tempo_q16)
     seq->tempo_q16 = tempo_q16;
 
     update_step_period(ctx);
+
+    if ((was_external != 0u) && (seq->running != 0u) &&
+        (seq->started != 0u)) {
+        /* A step is in play; the sample clock never counted its position
+         * while the external clock ran. Let it restart its full length at
+         * the new tempo instead of cutting it short at the first sample. */
+        seq->step_pos = seq->step_samples - 1u;
+    }
 }
 
 void kr55_pattern_set_swing(struct kr55_context_s *ctx, int32_t swing_q16)
@@ -1030,6 +1102,8 @@ void kr55_pattern_start(struct kr55_context_s *ctx)
 
     seq->running = 1u;
     seq->started = 0u;
+    seq->clock_ticks = 0u;
+    seq->clock_step_ticks = 0u;
     seq->fill_pending = 0u;
     seq->short_pending = 0u;
     seq->intro_loop = 0u;
@@ -1054,6 +1128,8 @@ void kr55_pattern_stop(struct kr55_context_s *ctx)
 
     seq->running = 0u;
     seq->started = 0u;
+    seq->clock_ticks = 0u;
+    seq->clock_step_ticks = 0u;
     seq->fill_pending = 0u;
     seq->short_pending = 0u;
     seq->intro_loop = 0u;
@@ -1297,6 +1373,48 @@ static void advance_step(struct kr55_context_s *ctx)
     update_lamps(seq);
 }
 
+/* One external MIDI clock. The step in play lasts clock_step_ticks() clocks;
+ * the clock that completes it advances the playhead and fires the next step.
+ * The first clock after a start fires the first step, just as the sample
+ * clock's first boundary does. The caller feeds clocks at the sample boundary
+ * where they arrive, so the trigger is evaluated before that sample is
+ * rendered, the same contract as the sibling library's external step clock.
+ * At 24 PPQN the straight schedule is 6,6,6,6 and the fixed 2:1 schedule is
+ * 8,8,4,4, both exactly 24 clocks per quarter, so there is no rounding and no
+ * drift to correct. */
+void kr55_pattern_clock_tick(struct kr55_context_s *ctx)
+{
+    struct kr55_sequencer *seq;
+
+    if (ctx == 0) {
+        return;
+    }
+    seq = &ctx->sequencer;
+
+    if ((seq->external_clock == 0u) || (seq->running == 0u) ||
+        (seq->active == 0) || (seq->active_steps == 0u)) {
+        return;
+    }
+
+    if (seq->started == 0u) {
+        seq->started = 1u;
+        (void)fire_step(ctx);
+        seq->clock_ticks = 0u;
+        seq->clock_step_ticks = clock_step_ticks(seq, seq->step);
+        return;
+    }
+
+    seq->clock_ticks++;
+    if (seq->clock_ticks < seq->clock_step_ticks) {
+        return;
+    }
+
+    seq->clock_ticks = 0u;
+    advance_step(ctx);
+    (void)fire_step(ctx);
+    seq->clock_step_ticks = clock_step_ticks(seq, seq->step);
+}
+
 uint8_t kr55_pattern_tick(struct kr55_context_s *ctx)
 {
     struct kr55_sequencer *seq;
@@ -1306,6 +1424,12 @@ uint8_t kr55_pattern_tick(struct kr55_context_s *ctx)
         return 0u;
     }
     seq = &ctx->sequencer;
+
+    /* Under the external clock the sample clock stands still: the playhead
+     * only moves when krypton_clock_tick() supplies a MIDI clock. */
+    if (seq->external_clock != 0u) {
+        return 0u;
+    }
 
     if ((seq->running == 0u) || (seq->active == 0) ||
         (seq->active_steps == 0u)) {

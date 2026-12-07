@@ -95,7 +95,9 @@ used both for manual drums and to layer a host's own events over the running
 sequencer.
 
 A host that receives MIDI maps its note numbers to `KRYPTON_INSTR_*` values
-itself and calls `krypton_trigger()`; the library imposes no note map.
+itself and calls `krypton_trigger()`; the library imposes no note map. The MIDI
+note policy, velocity handling and voice-sharing rules are on
+[midi.md](midi.md#midi-notes-and-triggers).
 
 The trigger entry point applies the hardware's voice-sharing rules, so a host
 cannot make the machine play voices it cannot. The two Bridged-T channels each
@@ -277,6 +279,7 @@ its own state.
 
 ```c
 void krypton_set_tempo(krypton_context ctx, uint16_t bpm, uint16_t frac_q16);
+void krypton_clock_tick(krypton_context ctx);
 void krypton_set_swing(krypton_context ctx, int32_t swing_q16);
 void krypton_set_swing_mode(krypton_context ctx, krypton_swing_mode mode);
 ```
@@ -286,6 +289,12 @@ Tempo is a whole BPM value plus a Q16 fraction of one BPM
 clamp. The step clock is an exact whole-plus-fraction sample period, so
 fractional tempos do not drift. The tempo sets one step clock for every
 rhythm group; the meter changes the measure length, not the clock.
+
+`krypton_set_tempo(ctx, 0, 0)` enters the external MIDI clock and
+`krypton_clock_tick()` feeds it one clock at a time; any other tempo value
+resumes the internal sample clock. The external clock, its 24-PPQN schedule,
+the fixed 2:1 swing used under it and the sample-accuracy contract are covered
+on [midi.md](midi.md#external-midi-clock).
 
 Swing is a Q16 amount from 0 (straight sixteenths) to 65536, the maximum
 feel: a 71:29 long-short pair of eighth notes (about 2.45:1), with the
