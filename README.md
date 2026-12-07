@@ -34,8 +34,7 @@ void play_two_bars(int16_t *out, size_t frames)
 {
     krypton_context ctx = krypton_create_context(44100u);
 
-    krypton_select_rhythm(ctx, KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
-                          KRYPTON_VARIATION_B);
+    krypton_select_rhythm(ctx, KRYPTON_RHYTHM_RUMBA);
     krypton_set_tempo(ctx, 120u, 0u);
     krypton_start(ctx);
     while (frames) {

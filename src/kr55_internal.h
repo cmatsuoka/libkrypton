@@ -748,9 +748,9 @@ static inline const uint8_t *kr55_pattern_rom(const struct kr55_pattern *p)
 }
 
 /* The pattern table is sparse until more rhythms are transcribed. `variation`
- * is a resolved public bank bit (KRYPTON_VARIATION_A/B/C); NONE and a group or
- * variation without a pattern return NULL. Intro and fill-in patterns are one
- * per group, not per variation. */
+ * is a resolved public variation bit (KRYPTON_VARIATION_A/B/C); NONE and a
+ * group or variation without a pattern return NULL. Intro and fill-in patterns
+ * are one per group, not per variation. */
 const struct kr55_pattern *kr55_pattern_lookup(uint8_t group, uint8_t variation);
 const struct kr55_pattern *kr55_pattern_intro(uint8_t group);
 const struct kr55_pattern *kr55_pattern_fill(uint8_t group);
@@ -764,7 +764,7 @@ unsigned int kr55_pattern_step_voices_route(uint8_t a, uint8_t b, uint8_t c,
                                             uint8_t rom_byte);
 
 /* Voices fired by one step of the selected pattern cycle, for the pattern
- * view. In the no-variation bank 0 loop the measure selects the intro or the
+ * view. In the no-variation loop the measure selects the intro or the
  * fill-in; otherwise it is the selected main pattern. */
 unsigned int kr55_pattern_step_voices_at(const struct kr55_sequencer *seq,
                                          uint8_t step);
@@ -826,6 +826,8 @@ struct kr55_sequencer {
     uint8_t started;         /* the first step has fired */
     uint8_t group;
     uint8_t variation;
+    uint16_t buttons; /* held rhythm buttons: bit n = group n */
+    uint8_t variation_buttons; /* held A/B/C button bitmask, 0 = unlatched */
     uint8_t mode;            /* enum kr55_sequencer_mode */
     uint8_t meter;           /* enum kr55_meter */
     uint8_t swing_mode;      /* krypton_swing_mode */
@@ -835,12 +837,12 @@ struct kr55_sequencer {
     uint8_t route_c;         /* wired-OR conga/tom select bus of the buttons */
     uint8_t fill_pending;    /* a running fill request waits for a measure */
     uint8_t short_pending;   /* the short two-beat intro fill is armed */
-    uint8_t intro_loop;      /* bank 0: a stopped Intro press loops the intro */
+    uint8_t intro_loop;      /* an unlatched selection loops the intro */
     uint8_t return_step;     /* main step to resume after intro/fill */
     uint8_t lamps;           /* KR55_LAMP_* bits */
     uint8_t pending_valid;   /* a deferred selection waits for the cycle wrap */
-    uint8_t pending_variation_only; /* the pending change only switches banks */
-    uint8_t pending_variation; /* A/B/C bank of the deferred selection */
+    uint8_t pending_variation_only; /* only the variation switches */
+    uint8_t pending_variation; /* A/B/C variation of the deferred selection */
     uint16_t pending_buttons;  /* group-button mask of the deferred selection */
     const struct kr55_pattern *pattern; /* selected main pattern */
     const struct kr55_pattern *active;  /* pattern being played */

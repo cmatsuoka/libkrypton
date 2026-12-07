@@ -2730,7 +2730,7 @@ static int command_rhythm(const char *path, krypton_variation render_variation)
                                      : 0u);
     struct kr55_context_s *internal;
 
-    /* Decode every step of the group's three banks against the chart. */
+    /* Decode every step of the group's three variations against the chart. */
     for (variation = 0u; variation < (size_t)KRYPTON_VARIATION_COUNT;
          variation++) {
         const struct kr55_pattern *pattern = kr55_pattern_lookup(
@@ -2782,8 +2782,8 @@ static int command_rhythm(const char *path, krypton_variation render_variation)
 
     /* Bank switching keeps the playhead: start on A, run past a few steps,
      * then switch to B and confirm the pattern changed in place. */
-    krypton_select_rhythm(ctx, KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
-                          KRYPTON_VARIATION_A);
+    krypton_select_rhythm(
+        ctx, KRYPTON_RHYTHM(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE, KRYPTON_VARIATION_A));
     krypton_set_tempo(ctx, 120u, 0u);
     krypton_start(ctx);
     krypton_process(ctx, buffer, frames / 4u);
@@ -2800,15 +2800,15 @@ static int command_rhythm(const char *path, krypton_variation render_variation)
                                  (uint8_t)KRYPTON_VARIATION_B)) ||
             (internal->sequencer.step != step_before) ||
             (krypton_running(ctx) == 0)) {
-            printf("FAIL: A/B/C bank switching restarted the playhead\n");
+            printf("FAIL: A/B/C variation switching restarted the playhead\n");
             failures++;
         } else {
-            ok("the A/B/C bank switch changes the pattern in place");
+            ok("the A/B/C variation switch changes the pattern in place");
         }
     }
 
-    krypton_select_rhythm(ctx, KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
-                          render_variation);
+    krypton_select_rhythm(
+        ctx, KRYPTON_RHYTHM(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE, render_variation));
     krypton_start(ctx);
     krypton_process(ctx, buffer, frames);
 
@@ -2920,9 +2920,10 @@ static int command_rhythms(void)
                 continue;
             }
 
-            krypton_select_rhythm((krypton_context)ctx,
-                                  (krypton_rhythm_group)group,
-                                  (krypton_variation)(1u << variation));
+            krypton_select_rhythm(
+                (krypton_context)ctx,
+                KRYPTON_RHYTHM((krypton_rhythm_group)group,
+                               (krypton_variation)(1u << variation)));
             krypton_start((krypton_context)ctx);
             krypton_process((krypton_context)ctx, buffer, frames);
             if (buffer_is_silent(buffer, frames) != 0) {
@@ -3061,7 +3062,7 @@ static int command_panel(void)
         (ctx->sequencer.variation != (uint8_t)KRYPTON_VARIATION_C)) {
         fail("the highest panel button and variation did not win");
     } else {
-        ok("the highest panel button and the A/B/C bank both apply");
+        ok("the highest panel button and the A/B/C variation both apply");
     }
 
     /* The special beat buttons force triple time or 5/4 on another group. */
@@ -3179,9 +3180,9 @@ static int command_panel(void)
         ok("an empty rhythm mask selects Waltz in 3/4 with low routing");
     }
 
-    /* No A/B/C button latched selects bank 0: the intro and fill-in alternate
-     * as the running pattern. With no rhythm button either, that is the 3/4
-     * Waltz pair over a 24-step cycle. */
+    /* No A/B/C button latched selects no variation at all: the intro and
+     * fill-in alternate as the running pattern. With no rhythm button either,
+     * that is the 3/4 Waltz pair over a 24-step cycle. */
     kr55_pattern_select_buttons(ctx, 0u, (uint8_t)KRYPTON_VARIATION_NONE);
     {
         const struct kr55_pattern *intro =
@@ -3200,13 +3201,13 @@ static int command_panel(void)
             (kr55_pattern_step_voices_at(&ctx->sequencer, 12u) !=
              kr55_pattern_step_voices((uint8_t)KRYPTON_GROUP_1_WALTZ,
                                       kr55_pattern_rom(fill)[0]))) {
-            fail("the unlatched A/B/C bank is not the Waltz intro/fill loop");
+            fail("the unlatched A/B/C state is not the Waltz intro/fill loop");
         } else {
-            ok("the unlatched A/B/C bank loops the Waltz intro and fill-in");
+            ok("the unlatched A/B/C state loops the Waltz intro and fill-in");
         }
     }
 
-    /* The same bank 0 split over a 4/4 group: 16 intro steps, then 16 fill. */
+    /* The same unlatched split over a 4/4 group: 16 intro steps, then 16 fill. */
     kr55_pattern_select_buttons(
         ctx, button_bit(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE),
         (uint8_t)KRYPTON_VARIATION_NONE);
@@ -3225,9 +3226,9 @@ static int command_panel(void)
              kr55_pattern_step_voices(
                  (uint8_t)KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
                  kr55_pattern_rom(fill)[0]))) {
-            fail("the 4/4 bank 0 loop does not split intro and fill at the bar");
+            fail("the 4/4 unlatched loop does not split intro and fill at the bar");
         } else {
-            ok("the 4/4 bank 0 loop alternates intro and fill-in each bar");
+            ok("the 4/4 unlatched loop alternates intro and fill-in each bar");
         }
 
         /* Start/Stop from stopped alternates the pair; Intro/Fill-in from
@@ -3243,7 +3244,7 @@ static int command_panel(void)
                  kr55_pattern_rom(fill)[0]))) {
             fail("Start/Stop did not alternate into the fill-in bar");
         } else {
-            ok("Start/Stop alternates the bank 0 intro and fill-in");
+            ok("Start/Stop alternates the unlatched intro and fill-in");
         }
 
         krypton_stop((krypton_context)ctx);
@@ -3275,9 +3276,9 @@ static int command_panel(void)
              kr55_pattern_step_voices(
                  (uint8_t)KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
                  kr55_pattern_rom(fill)[0]))) {
-            fail("the pattern view does not show the bank 0 intro/fill split");
+            fail("the pattern view does not show the unlatched intro/fill split");
         } else {
-            ok("the pattern view shows the bank 0 intro/fill split");
+            ok("the pattern view shows the unlatched intro/fill split");
         }
     }
 
@@ -3288,9 +3289,9 @@ static int command_panel(void)
     if ((ctx->sequencer.steps != 20u) ||
         (ctx->sequencer.intro == 0) ||
         (ctx->sequencer.intro != ctx->sequencer.fill)) {
-        fail("the 5/4 bank 0 loop is not the shared 20-step curve");
+        fail("the 5/4 unlatched loop is not the shared 20-step curve");
     } else {
-        ok("the 5/4 bank 0 loop is the shared 20-step curve");
+        ok("the 5/4 unlatched loop is the shared 20-step curve");
     }
 
     /* The short-fill window is the final quarter of the cycle: eight steps in
@@ -3667,9 +3668,9 @@ static int command_panel(void)
         fail("the fill did not reach step four for the deferred check");
     } else {
         krypton_select_rhythm(
-            (krypton_context)ctx, KRYPTON_GROUP_5_POPS,
-            (krypton_variation)(KRYPTON_VARIATION_A |
-                                KRYPTON_APPLY_NEXT_CYCLE));
+            (krypton_context)ctx,
+            KRYPTON_RHYTHM(KRYPTON_GROUP_5_POPS, KRYPTON_VARIATION_A) |
+                KRYPTON_APPLY_NEXT_CYCLE);
         if ((ctx->sequencer.pending_valid == 0u) ||
             (ctx->sequencer.group !=
              (uint8_t)KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE)) {
@@ -3756,28 +3757,105 @@ static int command_panel(void)
     }
 
     /* The A/B/C value is a button bitmap. Several pressed buttons resolve to
-     * the highest bank, mirroring the selector chain: C beats B beats A. */
+     * the highest variation, mirroring the selector chain: C beats B beats A. */
     kr55_pattern_select(ctx, (uint8_t)KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
                         (uint8_t)KRYPTON_VARIATION_A);
     krypton_select_rhythm(
-        (krypton_context)ctx, KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
-        (krypton_variation)(KRYPTON_VARIATION_A | KRYPTON_VARIATION_B));
+        (krypton_context)ctx,
+        KRYPTON_RHYTHM(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
+                       (krypton_variation)(KRYPTON_VARIATION_A |
+                                           KRYPTON_VARIATION_B)));
     if (ctx->sequencer.variation != (uint8_t)KRYPTON_VARIATION_B) {
         fail("A|B did not resolve to the higher variation B");
     } else {
-        krypton_select_rhythm(
-            (krypton_context)ctx, KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
-            (krypton_variation)(KRYPTON_VARIATION_A | KRYPTON_VARIATION_B |
-                                KRYPTON_VARIATION_C));
+            krypton_select_rhythm(
+                (krypton_context)ctx,
+                KRYPTON_RHYTHM(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
+                               (krypton_variation)(KRYPTON_VARIATION_A |
+                                                   KRYPTON_VARIATION_B |
+                                                   KRYPTON_VARIATION_C)));
         if (ctx->sequencer.variation != (uint8_t)KRYPTON_VARIATION_C) {
             fail("A|B|C did not resolve to the highest variation C");
         } else {
-            ok("simultaneous A/B/C buttons resolve to the highest bank");
+            ok("simultaneous A/B/C buttons resolve to the highest variation");
+        }
+    }
+
+    /* The pattern view read-back separates the pressed panel buttons from the
+     * resolved pattern: several A/B/C buttons stay pressed in the read-back
+     * while the view's `variation` shows the resolved winner. */
+    {
+        struct krypton_pattern_view pview;
+        uint32_t pressed;
+        int before = failures;
+
+        krypton_select_rhythm(
+            (krypton_context)ctx,
+            KRYPTON_RHYTHM(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
+                           (krypton_variation)(KRYPTON_VARIATION_A |
+                                               KRYPTON_VARIATION_B)));
+        pressed = (uint32_t)button_bit(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE);
+        if ((krypton_get_pattern_view((krypton_context)ctx, &pview) != 1) ||
+            (pview.group_buttons != pressed) ||
+            (pview.variation_buttons !=
+             (krypton_variation)(KRYPTON_VARIATION_A | KRYPTON_VARIATION_B)) ||
+            (pview.variation != KRYPTON_VARIATION_B)) {
+            fail("the view does not separate the pressed buttons from the "
+                 "resolved winner");
+        }
+
+        pressed =
+            (uint32_t)button_bit(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE) |
+            (uint32_t)button_bit(KRYPTON_GROUP_10_SWING);
+        krypton_select_rhythms((krypton_context)ctx, pressed,
+                               (krypton_variation)KRYPTON_VARIATION_A);
+        if ((krypton_get_pattern_view((krypton_context)ctx, &pview) != 1) ||
+            (pview.group_buttons != pressed) ||
+            (pview.group != KRYPTON_GROUP_10_SWING)) {
+            fail("several pressed rhythm buttons are not read back");
+        }
+
+        /* A deferred selection reports its pressed buttons at once; the
+         * pattern keeps running until the cycle wrap. */
+        krypton_start((krypton_context)ctx);
+        tick_steps(ctx, 3u);
+        pressed = (uint32_t)KRYPTON_APPLY_NEXT_CYCLE |
+                  (uint32_t)button_bit(KRYPTON_GROUP_16_DISCO_1_2_3);
+        krypton_select_rhythms((krypton_context)ctx, pressed,
+                               (krypton_variation)KRYPTON_VARIATION_A);
+        if ((krypton_get_pattern_view((krypton_context)ctx, &pview) != 1) ||
+            (pview.group_buttons != button_bit(KRYPTON_GROUP_16_DISCO_1_2_3)) ||
+            (pview.group != KRYPTON_GROUP_10_SWING)) {
+            fail("a deferred selection does not report its buttons at once");
+        }
+
+        /* An invalid argument leaves the button read-back as it was. */
+        krypton_select_rhythms((krypton_context)ctx,
+                               button_bit(KRYPTON_GROUP_1_WALTZ),
+                               (krypton_variation)0x08u);
+        krypton_set_variation((krypton_context)ctx, (krypton_variation)0x09u);
+        if ((krypton_get_pattern_view((krypton_context)ctx, &pview) != 1) ||
+            (pview.group_buttons != button_bit(KRYPTON_GROUP_16_DISCO_1_2_3)) ||
+            (pview.variation_buttons != KRYPTON_VARIATION_A) ||
+            (ctx->sequencer.group != (uint8_t)KRYPTON_GROUP_10_SWING) ||
+            (ctx->sequencer.variation != (uint8_t)KRYPTON_VARIATION_A)) {
+            fail("an invalid selection changed the button read-back");
+        }
+        krypton_stop((krypton_context)ctx);
+
+        krypton_reset((krypton_context)ctx);
+        if ((krypton_get_pattern_view((krypton_context)ctx, &pview) != 1) ||
+            (pview.group_buttons != button_bit(KRYPTON_GROUP_1_WALTZ)) ||
+            (pview.variation_buttons != KRYPTON_VARIATION_A)) {
+            fail("reset does not restore the power-on button read-back");
+        }
+        if (failures == before) {
+            ok("the pattern view read-back reports the pressed panel buttons");
         }
     }
 
     /* The NEXT_CYCLE flag may live in the variation value instead of the
-     * group buttons. A standalone bank change then waits for the wrap. */
+     * group buttons. A standalone variation change then waits for the wrap. */
     kr55_pattern_select(ctx, (uint8_t)KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
                         (uint8_t)KRYPTON_VARIATION_A);
     krypton_start((krypton_context)ctx);
@@ -3808,9 +3886,9 @@ static int command_panel(void)
 
     /* The same flag works through krypton_select_rhythm(). */
     krypton_select_rhythm(
-        (krypton_context)ctx, KRYPTON_GROUP_16_DISCO_1_2_3,
-        (krypton_variation)(KRYPTON_VARIATION_A |
-                            KRYPTON_APPLY_NEXT_CYCLE));
+        (krypton_context)ctx,
+        KRYPTON_RHYTHM(KRYPTON_GROUP_16_DISCO_1_2_3, KRYPTON_VARIATION_A) |
+            KRYPTON_APPLY_NEXT_CYCLE);
     if ((ctx->sequencer.pending_valid == 0u) ||
         (ctx->sequencer.group !=
          (uint8_t)KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE)) {
@@ -3830,7 +3908,7 @@ static int command_panel(void)
     krypton_stop((krypton_context)ctx);
 
     /* A variation change while a deferred selection is queued retargets that
-     * pending selection's bank instead of applying now and cancelling it. */
+     * pending selection's variation instead of applying now and cancelling. */
     kr55_pattern_select(ctx, (uint8_t)KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
                         (uint8_t)KRYPTON_VARIATION_A);
     krypton_start((krypton_context)ctx);
@@ -3974,8 +4052,8 @@ static int command_intro_fill(const char *path)
         return 1;
     }
     internal = (struct kr55_context_s *)ctx;
-    krypton_select_rhythm(ctx, KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
-                          KRYPTON_VARIATION_B);
+    krypton_select_rhythm(
+        ctx, KRYPTON_RHYTHM(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE, KRYPTON_VARIATION_B));
     krypton_set_tempo(ctx, 120u, 0u);
 
     if (krypton_intro_fill_lamps(ctx) != KRYPTON_LAMP_INTRO) {
@@ -4055,8 +4133,8 @@ static int command_intro_fill(const char *path)
     }
 
     /* A full fill-in: request it early, and let it replace the next measure. */
-    krypton_select_rhythm(ctx, KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
-                          KRYPTON_VARIATION_B);
+    krypton_select_rhythm(
+        ctx, KRYPTON_RHYTHM(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE, KRYPTON_VARIATION_B));
     krypton_start(ctx);
     krypton_intro_fill(ctx);
     if (internal->sequencer.fill_pending == 0u) {
@@ -4080,8 +4158,8 @@ static int command_intro_fill(const char *path)
     /* A fill requested in the second measure starts on the next cycle's first
      * measure and, as the closing bar of the phrase, still returns to step
      * zero rather than resuming on the second measure. */
-    krypton_select_rhythm(ctx, KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
-                          KRYPTON_VARIATION_B);
+    krypton_select_rhythm(
+        ctx, KRYPTON_RHYTHM(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE, KRYPTON_VARIATION_B));
     krypton_start(ctx);
     tick_steps(internal, 16u);
     if (internal->sequencer.step != 16u) {
@@ -4105,8 +4183,8 @@ static int command_intro_fill(const char *path)
 
     /* An intro with no main pattern must stop cleanly instead of crashing. */
     krypton_stop(ctx);
-    krypton_select_rhythm(ctx, KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
-                          KRYPTON_VARIATION_B);
+    krypton_select_rhythm(
+        ctx, KRYPTON_RHYTHM(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE, KRYPTON_VARIATION_B));
     internal->sequencer.pattern = 0;
     internal->sequencer.steps = 0u;
     krypton_intro_fill(ctx);
@@ -4132,8 +4210,8 @@ static int command_intro_fill(const char *path)
         fail("out of memory");
         return 1;
     }
-    krypton_select_rhythm(ctx, KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
-                          KRYPTON_VARIATION_B);
+    krypton_select_rhythm(
+        ctx, KRYPTON_RHYTHM(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE, KRYPTON_VARIATION_B));
     krypton_set_tempo(ctx, 120u, 0u);
     krypton_intro_fill(ctx);
     krypton_process(ctx, buffer + offset * 2u, measure);
@@ -4226,7 +4304,7 @@ static int command_api(void)
     int before = failures;
 
     /* Version and count constants. */
-    if ((KRYPTON_VERSION_NUMBER != 0x000200u) ||
+    if ((KRYPTON_VERSION_NUMBER != 0x000300u) ||
         (KRYPTON_INSTR_COUNT != 12) || (KRYPTON_VOLUME_GROUP_COUNT != 6) ||
         (KRYPTON_RHYTHM_GROUP_COUNT != 16) || (KRYPTON_VARIATION_COUNT != 3) ||
         (KRYPTON_SWING_MODE_COUNT != 2) || (KRYPTON_PATTERN_MAX_STEPS != 32) ||
@@ -4264,7 +4342,8 @@ static int command_api(void)
     krypton_set_sample_rate(0, 48000u);
     krypton_reset(0);
     krypton_trigger(0, KRYPTON_INSTR_BASS_DRUM, 127u);
-    krypton_select_rhythm(0, KRYPTON_GROUP_1_WALTZ, KRYPTON_VARIATION_A);
+    krypton_select_rhythm(
+        0, KRYPTON_RHYTHM(KRYPTON_GROUP_1_WALTZ, KRYPTON_VARIATION_A));
     krypton_select_rhythms(0, 0xFFFFu, KRYPTON_VARIATION_A);
     krypton_select_rhythms(0, 0xFFFFu | KRYPTON_APPLY_NEXT_CYCLE,
                            KRYPTON_VARIATION_A);
@@ -4579,10 +4658,17 @@ static int command_api(void)
     }
 
     /* Selection entry points ignore invalid arguments. */
-    krypton_select_rhythm(ctx, (krypton_rhythm_group)20,
-                          KRYPTON_VARIATION_A);
-    krypton_select_rhythm(ctx, KRYPTON_GROUP_16_DISCO_1_2_3,
-                          (krypton_variation)8);
+    krypton_select_rhythm(ctx, (krypton_rhythm)0x20000u);
+    krypton_select_rhythm(
+        ctx, KRYPTON_RHYTHM(KRYPTON_GROUP_16_DISCO_1_2_3,
+                            (krypton_variation)8));
+    /* A group above the panel range must not alias into the variation
+     * field: with either variation it resolves to no pattern at all. */
+    krypton_select_rhythm(
+        ctx, KRYPTON_RHYTHM((krypton_rhythm_group)20, KRYPTON_VARIATION_A));
+    krypton_select_rhythm(
+        ctx,
+        KRYPTON_RHYTHM((krypton_rhythm_group)20, KRYPTON_VARIATION_NONE));
     krypton_select_rhythms(ctx, 0u, KRYPTON_VARIATION_A);
     if ((internal->sequencer.group != (uint8_t)KRYPTON_GROUP_1_WALTZ) ||
         (internal->sequencer.variation != (uint8_t)KRYPTON_VARIATION_A)) {
@@ -4591,9 +4677,9 @@ static int command_api(void)
         ok("invalid selections are ignored");
     }
 
-    /* The pattern view of the selected Rumba bank. */
-    krypton_select_rhythm(ctx, KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
-                          KRYPTON_VARIATION_B);
+    /* The pattern view of the selected Rumba variation. */
+    krypton_select_rhythm(
+        ctx, KRYPTON_RHYTHM(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE, KRYPTON_VARIATION_B));
     if ((krypton_get_pattern_view(ctx, &view) != 1) ||
         (view.group != KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE) ||
         (view.variation != KRYPTON_VARIATION_B) ||
@@ -4603,6 +4689,129 @@ static int command_api(void)
         fail("the pattern view does not match the Rumba chart");
     } else {
         ok("the pattern view matches the Rumba chart step-for-step");
+    }
+
+    /* Every named rhythm selects its panel group and variation. */
+    {
+        static const struct {
+            krypton_rhythm rhythm;
+            krypton_rhythm_group group;
+            krypton_variation variation;
+            const char *name;
+        } named[] = {
+            { KRYPTON_RHYTHM_WALTZ, KRYPTON_GROUP_1_WALTZ,
+              KRYPTON_VARIATION_A, "waltz" },
+            { KRYPTON_RHYTHM_JAZZ_WALTZ, KRYPTON_GROUP_1_WALTZ,
+              KRYPTON_VARIATION_B, "jazz waltz" },
+            { KRYPTON_RHYTHM_ROCK_WALTZ, KRYPTON_GROUP_1_WALTZ,
+              KRYPTON_VARIATION_C, "rock waltz" },
+            { KRYPTON_RHYTHM_BALLAD_1, KRYPTON_GROUP_2_BALLAD,
+              KRYPTON_VARIATION_A, "ballad 1" },
+            { KRYPTON_RHYTHM_BALLAD_2, KRYPTON_GROUP_2_BALLAD,
+              KRYPTON_VARIATION_B, "ballad 2" },
+            { KRYPTON_RHYTHM_BALLAD_3, KRYPTON_GROUP_2_BALLAD,
+              KRYPTON_VARIATION_C, "ballad 3" },
+            { KRYPTON_RHYTHM_FIVE_FOUR_1, KRYPTON_GROUP_3_5_4,
+              KRYPTON_VARIATION_A, "5/4 beat 1" },
+            { KRYPTON_RHYTHM_FIVE_FOUR_2, KRYPTON_GROUP_3_5_4,
+              KRYPTON_VARIATION_B, "5/4 beat 2" },
+            { KRYPTON_RHYTHM_FIVE_FOUR_3, KRYPTON_GROUP_3_5_4,
+              KRYPTON_VARIATION_C, "5/4 beat 3" },
+            { KRYPTON_RHYTHM_MAMBO, KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
+              KRYPTON_VARIATION_A, "mambo" },
+            { KRYPTON_RHYTHM_RUMBA, KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
+              KRYPTON_VARIATION_B, "rumba" },
+            { KRYPTON_RHYTHM_BEGUINE, KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
+              KRYPTON_VARIATION_C, "beguine" },
+            { KRYPTON_RHYTHM_POPS_1, KRYPTON_GROUP_5_POPS,
+              KRYPTON_VARIATION_A, "pops 1" },
+            { KRYPTON_RHYTHM_POPS_2, KRYPTON_GROUP_5_POPS,
+              KRYPTON_VARIATION_B, "pops 2" },
+            { KRYPTON_RHYTHM_POPS_3, KRYPTON_GROUP_5_POPS,
+              KRYPTON_VARIATION_C, "pops 3" },
+            { KRYPTON_RHYTHM_ROCK_4, KRYPTON_GROUP_6_ROCK_4_5_6,
+              KRYPTON_VARIATION_A, "rock 4" },
+            { KRYPTON_RHYTHM_ROCK_5, KRYPTON_GROUP_6_ROCK_4_5_6,
+              KRYPTON_VARIATION_B, "rock 5" },
+            { KRYPTON_RHYTHM_ROCK_6, KRYPTON_GROUP_6_ROCK_4_5_6,
+              KRYPTON_VARIATION_C, "rock 6" },
+            { KRYPTON_RHYTHM_ROCK_10, KRYPTON_GROUP_7_ROCK_10_11_12,
+              KRYPTON_VARIATION_A, "rock 10" },
+            { KRYPTON_RHYTHM_ROCK_11, KRYPTON_GROUP_7_ROCK_10_11_12,
+              KRYPTON_VARIATION_B, "rock 11" },
+            { KRYPTON_RHYTHM_ROCK_12, KRYPTON_GROUP_7_ROCK_10_11_12,
+              KRYPTON_VARIATION_C, "rock 12" },
+            { KRYPTON_RHYTHM_DISCO_4, KRYPTON_GROUP_8_DISCO_4_5_6,
+              KRYPTON_VARIATION_A, "disco 4" },
+            { KRYPTON_RHYTHM_DISCO_5, KRYPTON_GROUP_8_DISCO_4_5_6,
+              KRYPTON_VARIATION_B, "disco 5" },
+            { KRYPTON_RHYTHM_DISCO_6, KRYPTON_GROUP_8_DISCO_4_5_6,
+              KRYPTON_VARIATION_C, "disco 6" },
+            { KRYPTON_RHYTHM_FOX_TROT, KRYPTON_GROUP_9_FOX_TROT_SHUFFLE_MARCH,
+              KRYPTON_VARIATION_A, "fox trot" },
+            { KRYPTON_RHYTHM_SHUFFLE, KRYPTON_GROUP_9_FOX_TROT_SHUFFLE_MARCH,
+              KRYPTON_VARIATION_B, "shuffle" },
+            { KRYPTON_RHYTHM_MARCH, KRYPTON_GROUP_9_FOX_TROT_SHUFFLE_MARCH,
+              KRYPTON_VARIATION_C, "march" },
+            { KRYPTON_RHYTHM_SWING_1, KRYPTON_GROUP_10_SWING,
+              KRYPTON_VARIATION_A, "swing 1" },
+            { KRYPTON_RHYTHM_SWING_2, KRYPTON_GROUP_10_SWING,
+              KRYPTON_VARIATION_B, "swing 2" },
+            { KRYPTON_RHYTHM_SWING_3, KRYPTON_GROUP_10_SWING,
+              KRYPTON_VARIATION_C, "swing 3" },
+            { KRYPTON_RHYTHM_BOSSANOVA_1, KRYPTON_GROUP_11_BOSSANOVA,
+              KRYPTON_VARIATION_A, "bossanova 1" },
+            { KRYPTON_RHYTHM_BOSSANOVA_2, KRYPTON_GROUP_11_BOSSANOVA,
+              KRYPTON_VARIATION_B, "bossanova 2" },
+            { KRYPTON_RHYTHM_BOSSANOVA_3, KRYPTON_GROUP_11_BOSSANOVA,
+              KRYPTON_VARIATION_C, "bossanova 3" },
+            { KRYPTON_RHYTHM_CHA_CHA, KRYPTON_GROUP_12_CHA_CHA_SAMBA_AFRO,
+              KRYPTON_VARIATION_A, "cha-cha" },
+            { KRYPTON_RHYTHM_SAMBA, KRYPTON_GROUP_12_CHA_CHA_SAMBA_AFRO,
+              KRYPTON_VARIATION_B, "samba" },
+            { KRYPTON_RHYTHM_AFRO, KRYPTON_GROUP_12_CHA_CHA_SAMBA_AFRO,
+              KRYPTON_VARIATION_C, "afro" },
+            { KRYPTON_RHYTHM_ENKA, KRYPTON_GROUP_13_ENKA_TANGO_HABANERA,
+              KRYPTON_VARIATION_A, "enka" },
+            { KRYPTON_RHYTHM_TANGO, KRYPTON_GROUP_13_ENKA_TANGO_HABANERA,
+              KRYPTON_VARIATION_B, "tango" },
+            { KRYPTON_RHYTHM_HABANERA, KRYPTON_GROUP_13_ENKA_TANGO_HABANERA,
+              KRYPTON_VARIATION_C, "habanera" },
+            { KRYPTON_RHYTHM_ROCK_1, KRYPTON_GROUP_14_ROCK_1_2_3,
+              KRYPTON_VARIATION_A, "rock 1" },
+            { KRYPTON_RHYTHM_ROCK_2, KRYPTON_GROUP_14_ROCK_1_2_3,
+              KRYPTON_VARIATION_B, "rock 2" },
+            { KRYPTON_RHYTHM_ROCK_3, KRYPTON_GROUP_14_ROCK_1_2_3,
+              KRYPTON_VARIATION_C, "rock 3" },
+            { KRYPTON_RHYTHM_ROCK_7, KRYPTON_GROUP_15_ROCK_7_8_9,
+              KRYPTON_VARIATION_A, "rock 7" },
+            { KRYPTON_RHYTHM_ROCK_8, KRYPTON_GROUP_15_ROCK_7_8_9,
+              KRYPTON_VARIATION_B, "rock 8" },
+            { KRYPTON_RHYTHM_ROCK_9, KRYPTON_GROUP_15_ROCK_7_8_9,
+              KRYPTON_VARIATION_C, "rock 9" },
+            { KRYPTON_RHYTHM_DISCO_1, KRYPTON_GROUP_16_DISCO_1_2_3,
+              KRYPTON_VARIATION_A, "disco 1" },
+            { KRYPTON_RHYTHM_DISCO_2, KRYPTON_GROUP_16_DISCO_1_2_3,
+              KRYPTON_VARIATION_B, "disco 2" },
+            { KRYPTON_RHYTHM_DISCO_3, KRYPTON_GROUP_16_DISCO_1_2_3,
+              KRYPTON_VARIATION_C, "disco 3" },
+        };
+        size_t i;
+        int named_ok = 1;
+
+        for (i = 0u; i < sizeof(named) / sizeof(named[0]); i++) {
+            krypton_select_rhythm(ctx, named[i].rhythm);
+            if ((krypton_get_pattern_view(ctx, &view) != 1) ||
+                (view.group != named[i].group) ||
+                (view.variation != named[i].variation)) {
+                failf("the %s named rhythm is miswired",
+                      named[i].name);
+                named_ok = 0;
+            }
+        }
+        if (named_ok != 0) {
+            ok("every named rhythm selects its group and variation");
+        }
     }
 
     /* The multi-button selection forces triple time, and the view follows. */
@@ -4620,7 +4829,8 @@ static int command_api(void)
     }
 
     /* The 5/4 group: five beats and the shared intro/fill-in curve. */
-    krypton_select_rhythm(ctx, KRYPTON_GROUP_3_5_4, KRYPTON_VARIATION_A);
+    krypton_select_rhythm(
+        ctx, KRYPTON_RHYTHM(KRYPTON_GROUP_3_5_4, KRYPTON_VARIATION_A));
     if ((krypton_get_pattern_view(ctx, &view) != 1) ||
         (view.step_count != 20u) || (view.beats_per_measure != 5u) ||
         (view.intro_available == 0u) || (view.fill_available == 0u)) {
@@ -4629,7 +4839,7 @@ static int command_api(void)
         ok("the pattern view describes the 5/4 group and its lamps");
     }
 
-    /* A bank without a stored pattern yields an empty view, not an error. */
+    /* A variation without a stored pattern yields an empty view, not an error. */
     krypton_reset(ctx);
     krypton_set_variation(ctx, KRYPTON_VARIATION_C);
     if (internal->sequencer.pattern == 0) {
@@ -4644,8 +4854,8 @@ static int command_api(void)
     }
 
     /* The transport and the variation switch keep the playhead. */
-    krypton_select_rhythm(ctx, KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE,
-                          KRYPTON_VARIATION_B);
+    krypton_select_rhythm(
+        ctx, KRYPTON_RHYTHM(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE, KRYPTON_VARIATION_B));
     if ((krypton_running(ctx) != 0) ||
         (krypton_intro_fill_lamps(ctx) != KRYPTON_LAMP_INTRO)) {
         fail("a stopped sequencer is not stopped or lacks the intro lamp");
@@ -4679,14 +4889,14 @@ static int command_api(void)
         (internal->sequencer.step != 3u) || (krypton_running(ctx) == 0)) {
         fail("the variation switch restarted the playhead");
     } else {
-        ok("the variation switch changes banks without restarting");
+        ok("the variation switch changes patterns without restarting");
     }
     if ((krypton_get_pattern_view(ctx, &view) != 1) ||
         (view.phase != KRYPTON_PLAY_MAIN) || (view.step != 3u) ||
         (view.step_length != view.step_count)) {
-        fail("the pattern view playhead did not follow the bank switch");
+        fail("the pattern view playhead did not follow the variation switch");
     } else {
-        ok("the pattern view playhead follows the bank switch");
+        ok("the pattern view playhead follows the variation switch");
     }
     if (krypton_intro_fill_lamps(ctx) != KRYPTON_LAMP_FILL_IN) {
         fail("a running main pattern does not show the fill-in lamp");

@@ -432,13 +432,14 @@ static void apply_selection(struct kr55_context_s *ctx, uint16_t buttons,
      * already returns group 0 for an empty mask. */
     resolve_selection(buttons, &sel);
     seq->group = sel.group;
+    seq->buttons = buttons;
     seq->variation = variation;
     seq->meter = sel.meter;
     seq->intro = kr55_pattern_intro(sel.group);
     seq->fill = kr55_pattern_fill(sel.group);
 
     /* No A/B/C button latched leaves the bank lines at 00, so the selected
-     * group's intro/fill-in bank becomes the running pattern itself. */
+     * group's intro/fill-in figures become the running pattern itself. */
     if (variation == (uint8_t)KRYPTON_VARIATION_NONE) {
         seq->pattern = 0;
         seq->steps = (seq->intro != 0) ? bank_steps_for(sel.meter) : 0u;
@@ -531,6 +532,9 @@ void kr55_pattern_init(struct kr55_context_s *ctx)
     apply_selection(ctx,
                     (uint16_t)1u << (uint8_t)KRYPTON_GROUP_1_WALTZ,
                     (uint8_t)KRYPTON_VARIATION_A, 0u);
+    /* The power-on default is the Waltz button with variation A asserted:
+     * panel_buttons mirrors the selection the library models. */
+    seq->variation_buttons = (uint8_t)KRYPTON_VARIATION_A;
 }
 
 unsigned int kr55_pattern_step_voices_route(uint8_t a, uint8_t b, uint8_t c,
@@ -824,6 +828,9 @@ void kr55_pattern_select_buttons_deferred(struct kr55_context_s *ctx,
     }
 
     seq = &ctx->sequencer;
+    /* The button state asserts at once even when the selection is queued:
+     * the panel switches have already moved. */
+    seq->buttons = buttons;
 
     /* There is no current cycle to finish when the sequencer is stopped, so
      * the selection takes effect at once and starts from the first step. */
@@ -886,8 +893,9 @@ static void apply_variation(struct kr55_context_s *ctx, uint8_t variation,
 
     if (restart != 0u) {
         /* The cycle wrap is the hardware point where the bank lines move for a
-         * deferred change: start the new bank at step zero and drop any fill
-         * armed for this boundary, just as a deferred group selection does. */
+         * deferred change: start the new variation at step zero and drop any
+         * fill armed for this boundary, just as a deferred group selection
+         * does. */
         seq->fill_pending = 0u;
         seq->short_pending = 0u;
         seq->intro_loop = 0u;
@@ -921,7 +929,7 @@ void kr55_pattern_set_variation(struct kr55_context_s *ctx, uint8_t variation)
     }
     seq = &ctx->sequencer;
 
-    /* A queued deferred selection owns the next cycle: retarget its bank
+    /* A queued deferred selection owns the next cycle: retarget its variation
      * instead of applying the change now, so the variation switches together
      * with the pending selection at the wrap. If the retargeted selection
      * becomes identical to the one already running, the pending change is
@@ -988,7 +996,7 @@ void kr55_pattern_set_variation_deferred(struct kr55_context_s *ctx,
     }
 
     /* Fold the change into an existing deferred selection, or turn it into a
-     * bank-only pending change when no group selection is waiting. */
+     * variation-only pending change when no group selection is waiting. */
     if (seq->pending_valid != 0u) {
         kr55_pattern_set_variation(ctx, variation);
         return;
@@ -1088,9 +1096,10 @@ void kr55_pattern_intro_fill(struct kr55_context_s *ctx)
         seq->return_step = 0u;
         seq->fill_pending = 0u;
         seq->short_pending = 0u;
-        /* With no A/B/C bank latched there is no main pattern to continue
-         * into: the hardware's intro latch keeps resetting the counter, so
-         * the intro repeats instead of handing over to the fill-in. */
+        /* With no A/B/C variation latched there is no main pattern to
+         * continue into: the hardware's intro latch keeps resetting the
+         * counter, so the intro repeats instead of handing over to the
+         * fill-in. */
         seq->intro_loop = (seq->variation == (uint8_t)KRYPTON_VARIATION_NONE)
                               ? 1u
                               : 0u;
@@ -1116,9 +1125,9 @@ void kr55_pattern_intro_fill(struct kr55_context_s *ctx)
 }
 
 /* The pattern and local step that fire at a sequencer step. In the normal
- * A/B/C mode this is the active pattern; in the bank 0 loop the measure bit
- * selects the intro or the fill-in, so the pattern changes at each bar line
- * even though the sequencer is in its MAIN mode. */
+ * A/B/C mode this is the active pattern; in the no-variation loop the measure
+ * bit selects the intro or the fill-in, so the pattern changes at each bar
+ * line even though the sequencer is in its MAIN mode. */
 static const struct kr55_pattern *step_source(const struct kr55_sequencer *seq,
                                               uint8_t step, uint8_t *local)
 {

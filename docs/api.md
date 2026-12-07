@@ -121,8 +121,7 @@ information, and the pattern ROM has no accent track.
 ## Rhythm selection and transport
 
 ```c
-void krypton_select_rhythm(krypton_context ctx, krypton_rhythm_group group,
-                           krypton_variation variation);
+void krypton_select_rhythm(krypton_context ctx, uint32_t rhythm);
 void krypton_select_rhythms(krypton_context ctx, uint32_t group_buttons,
                             krypton_variation variation);
 void krypton_set_variation(krypton_context ctx, krypton_variation variation);
@@ -133,18 +132,48 @@ unsigned int krypton_intro_fill_lamps(const krypton_context ctx);
 int krypton_running(const krypton_context ctx);
 ```
 
-`krypton_select_rhythm()` picks one of the sixteen front-panel
-`KRYPTON_GROUP_1_*`–`KRYPTON_GROUP_16_*` buttons and one of its
-`KRYPTON_VARIATION_A/B/C` banks. The variation is a button bitmask: A is bit
-0 (value 1), B bit 1 (value 2) and C bit 2 (value 4), and
-`KRYPTON_VARIATION_NONE` is zero. While the sequencer is running the new
-pattern takes over at the current playhead position, so changing rhythms does
-not restart the beat; while it is stopped the new pattern starts at its first
-step. If an intro or fill-in is playing, its latch stays set and the new
-group's corresponding figure replaces it at the same step. A switch into a
-shorter meter after its reset step has passed misses that exact-state reset,
-so the playhead runs to the 32-step block boundary before wrapping into the new
-meter.
+`krypton_select_rhythm()` takes one packed rhythm value: a
+`KRYPTON_RHYTHM_*` named pattern, or a `KRYPTON_RHYTHM(group, variation)`
+value for an arbitrary group and variation. The parameter is a plain
+`uint32_t`, so the constructor and the OR-ed `KRYPTON_APPLY_NEXT_CYCLE` flag
+both compile in C and C++. The variation part is the same A/B/C
+button bitmask used by the other selection calls: A is bit 0 (value 1), B bit
+1 (value 2) and C bit 2 (value 4), and `KRYPTON_VARIATION_NONE` is zero. A
+packed value with an out-of-range group or variation, or with unknown bits
+set, is ignored instead of being resolved to another pattern. While
+the sequencer is running the new pattern takes over at the current playhead
+position, so changing rhythms does not restart the beat; while it is stopped
+the new pattern starts at its first step. If an intro or fill-in is playing,
+its latch stays set and the new group's corresponding figure replaces it at
+the same step. A switch into a shorter meter after its reset step has passed
+misses that exact-state reset, so the playhead runs to the 32-step block
+boundary before wrapping into the new meter.
+
+`KRYPTON_RHYTHM_*` constants name every front-panel pattern, so the musical
+name alone selects it:
+
+```c
+krypton_select_rhythm(ctx, KRYPTON_RHYTHM_MAMBO);   /* group 4, variation A */
+krypton_select_rhythm(ctx, KRYPTON_RHYTHM_RUMBA);   /* group 4, variation B */
+```
+
+They are compile-time enum constants and add no code or data to the library.
+The names follow the panel: `WALTZ`, `JAZZ_WALTZ`, `ROCK_WALTZ`, `BALLAD_1..3`,
+`FIVE_FOUR_1..3`, `MAMBO`, `RUMBA`, `BEGUINE`, `POPS_1..3`, `ROCK_4..6`,
+`ROCK_10..12`, `DISCO_4..6`, `FOX_TROT`, `SHUFFLE`, `MARCH`, `SWING_1..3`,
+`BOSSANOVA_1..3`, `CHA_CHA`, `SAMBA`, `AFRO`, `ENKA`, `TANGO`, `HABANERA`,
+`ROCK_1..3`, `ROCK_7..9`, `DISCO_1..3`. For an arbitrary pair, or the unlatched
+intro/fill-in loop, build the value with the `KRYPTON_RHYTHM(group,
+variation)` constructor; the packed layout is private:
+
+```c
+krypton_select_rhythm(
+    ctx, KRYPTON_RHYTHM(KRYPTON_GROUP_12_CHA_CHA_SAMBA_AFRO,
+                        KRYPTON_VARIATION_NONE));
+```
+
+Because the selection is a single integer, `KRYPTON_APPLY_NEXT_CYCLE` can be
+OR-ed directly into it for a deferred change.
 
 The owner's manual does not describe simultaneous A/B/C presses, but Electric
 Druid's analysis shows the three switches are a mechanical break-before-make
@@ -152,9 +181,9 @@ Druid's analysis shows the three switches are a mechanical break-before-make
 therefore wins and cuts power to the others: any combination containing C
 resolves to C, `A|B` resolves to B, and A alone stays A. The library resolves a
 multi-button mask with the same priority. A mask with bits outside A/B/C is
-ignored. While an intro or fill-in plays, the hardware forces the bank lines to
-`00` regardless of the held buttons; the library likewise plays the group's
-bank 0 intro/fill figures for that interval.
+ignored. While an intro or fill-in plays, the hardware forces the A9/A10 lines
+to `00` regardless of the held buttons; the library likewise plays the group's
+intro/fill figures for that interval.
 
 `krypton_select_rhythms()` reproduces holding several group buttons at once:
 bit n of `group_buttons` is group n (`bit 0` = `KRYPTON_GROUP_1_WALTZ`). The
@@ -175,12 +204,12 @@ A5-A8 low, so the selection falls back to Waltz in 3/4 with every `a`/`b`/`c`
 line low and no auto-swing.
 
 `KRYPTON_VARIATION_NONE` models the state in which no A/B/C button is latched.
-A10-A9 then stay at `00`, bank 0, so the selected group's intro and fill-in
-figures become the running pattern and alternate measure by measure. The cycle
+A10-A9 then stay at `00`, so the selected group's intro and fill-in figures
+become the running pattern and alternate measure by measure. The cycle
 is 32 steps (16 intro + 16 fill-in) in 4/4, 24 steps (12 + 12) in 3/4 or 6/8,
 and the shared 20-step curve in 5/4. With a zero group mask as well, this is
 the Waltz intro/fill-in loop. `krypton_set_variation()` accepts the same value
-and switches to the bank 0 loop in place.
+and switches to the unlatched loop in place.
 
 Or-ing `KRYPTON_APPLY_NEXT_CYCLE` (bit 16, above the sixteen group bits) into
 `group_buttons` or into `variation` defers the change, mirroring the sibling
@@ -198,18 +227,20 @@ fill due on that boundary is dropped, so press the button again once the new
 pattern is running. While stopped the change applies at once, with or
 without the flag. To defer a single-group selection, pass that group's bit
 together with `KRYPTON_APPLY_NEXT_CYCLE` to `krypton_select_rhythms()`, or OR
-`KRYPTON_APPLY_NEXT_CYCLE` into the variation of `krypton_select_rhythm()`.
+`KRYPTON_APPLY_NEXT_CYCLE` into the value passed to
+`krypton_select_rhythm()`.
 
-`krypton_set_variation()` changes the A/B/C bank without restarting the
-playhead, like the hardware's bank address lines; the new bank takes over at
-the current step. While an intro or fill-in plays, bank 0 is forced for that
-figure and the new bank takes over when the main pattern resumes. Or-ing
-`KRYPTON_APPLY_NEXT_CYCLE` defers a standalone
-bank change to the next cycle while running, and a stopped sequencer applies
-it at once. While a deferred selection is pending, the bank change is folded
+`krypton_set_variation()` changes the A/B/C variation without restarting the
+playhead, like the hardware's A9/A10 address lines; the new variation takes
+over at the current step. While an intro or fill-in plays, the unlatched
+state is forced for that figure and the new variation takes over when the main
+pattern resumes. Or-ing `KRYPTON_APPLY_NEXT_CYCLE` defers a standalone
+variation change to the next cycle while running, and a stopped sequencer
+applies it at once. While a deferred selection is pending, the variation
+change is folded
 into that pending selection instead: it is not applied to the running pattern
-now, and the new bank takes over together with the deferred selection at the
-cycle wrap.
+now, and the new variation takes over together with the deferred selection at
+the cycle wrap.
 
 - `krypton_start()` begins the selected pattern at its first step.
   Starting again while running restarts from the first step.
@@ -231,7 +262,7 @@ pattern resumes on the following bar line. A press is ignored while an intro
 or fill is already playing. With `KRYPTON_VARIATION_NONE` selected, a stopped
 press loops the intro alone instead of continuing into the fill-in, because
 the intro latch keeps resetting the counter; Start/Stop instead alternates the
-bank 0 intro and fill-in loop. In 5/4 the two buttons give the same one-bar
+unlatched intro and fill-in loop. In 5/4 the two buttons give the same one-bar
 loop.
 
 `krypton_intro_fill_lamps()` returns the two control lamps as
@@ -386,18 +417,29 @@ int krypton_get_pattern_view(const krypton_context ctx,
 ```
 
 A read-only snapshot of the selected pattern for host UIs. `variation` is the
-resolved bank bit (`KRYPTON_VARIATION_A`, `B`, `C` or `NONE`), never a
+resolved variation bit (`KRYPTON_VARIATION_A`, `B`, `C` or `NONE`), never a
 multi-button mask. `step_count` is the effective length after the beat
 buttons trimmed it (two 4/4 bars, a 3/4 or a 5/4 measure); `beats_per_measure`
 is 3, 4 or 5 on the fixed sixteenth-note grid (four steps per beat). `intro_available`/`fill_available`
 report what `krypton_intro_fill()` can play for this selection; for the 5/4
 group both are set because its fill-in is its intro curve.
 
+`group_buttons` and `variation_buttons` mirror the pressed panel buttons as
+the host last asserted them, not the resolved winners. `group_buttons` is the
+held rhythm-button mask (bit n = group n, several bits possible) and
+`variation_buttons` is the held A/B/C button bitmask (`A|B` stays `A|B`) or
+`KRYPTON_VARIATION_NONE` when nothing is latched. A deferred selection
+reports its buttons at once, while `group` and `variation` above keep the
+running pattern until it takes over at the cycle wrap. The power-on default
+reports the Waltz button and variation A; an invalid argument leaves both
+button fields as they were.
+
 `step_voices[s]` is the complete decoded grid: for step s, one bit per voice
 the step fires, `bit v = (1u << v)` with `v` a `KRYPTON_INSTR_*` value.
 Steps at or beyond `step_count` are zero, and a group/variation without a
 stored pattern reports `step_count == 0` with a zeroed grid instead of an
-error. With `KRYPTON_VARIATION_NONE` the grid shows the bank 0 loop: the intro
+error. With `KRYPTON_VARIATION_NONE` the grid shows the unlatched loop: the
+intro
 over the first measure and the fill-in over the second (the shared curve
 throughout 5/4). The call returns 1 when `view` was filled and 0 when `ctx` or `view`
 is null (a null context also leaves `view` untouched). The snapshot is not
@@ -408,7 +450,7 @@ The same snapshot carries the playhead, so a host can paint the grid and mark
 the playing step with one call. `running` is non-zero while the clock
 advances. `phase` says which figure `step` indexes: `KRYPTON_PLAY_MAIN` is the
 selected cycle, so `step` indexes `step_voices[]` directly (including the
-bank 0 intro/fill-in loop); `KRYPTON_PLAY_INTRO` and `KRYPTON_PLAY_FILL` are a
+intro/fill-in loop); `KRYPTON_PLAY_INTRO` and `KRYPTON_PLAY_FILL` are a
 transient intro or fill-in figure, so `step` indexes that figure instead and a
 host showing the main grid should hide the marker. `step_length` is the length
 of the figure in `phase`; it equals `step_count` in the main phase and the

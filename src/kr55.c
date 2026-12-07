@@ -30,6 +30,15 @@
  * change the bus mask, so a run is cut at every step boundary. */
 #define KR55_BLOCK_FRAMES 64u
 
+/* The private layout of a krypton_rhythm value built by KRYPTON_RHYTHM():
+ * bits 0..2 hold the A/B/C button mask and bits 4..7 hold the group. Bit 3
+ * and bits 8..15 stay outside the known mask, so a group or variation out of
+ * range sets unknown bits and the selection is ignored instead of aliasing
+ * into the other field; bit 16 holds the scheduling flag. */
+#define KR55_RHYTHM_GROUP_SHIFT 4u
+#define KR55_RHYTHM_GROUP_MASK 0x0Fu
+#define KR55_RHYTHM_VARIATION_MASK 0x07u
+
 static void clear_stereo(int16_t *stereo_out, size_t frames)
 {
     while (frames > 0u) {
@@ -518,9 +527,10 @@ void krypton_trigger(krypton_context handle, krypton_instr instr,
     kr55_trigger((struct kr55_context_s *)handle, instr);
 }
 
-/* Split a public variation argument into the resolved bank and the optional
- * NEXT_CYCLE flag. A mask with any bit other than A/B/C (after removing the
- * flag) is invalid. Several A/B/C bits resolve to the highest bank: Electric
+/* Split a public variation argument into the resolved variation and the
+ * optional NEXT_CYCLE flag. A mask with any bit other than A/B/C (after
+ * removing the flag) is invalid. Several A/B/C bits resolve to the highest
+ * variation: Electric
  * Druid's right-to-left (C -> B -> A) break-before-make +5V priority chain
  * lets the furthest-right button win and cut power to the others, so C beats
  * B beats A (A|B resolves to B). */
@@ -550,14 +560,26 @@ static int resolve_variation_arg(krypton_variation variation,
     return 1;
 }
 
-void krypton_select_rhythm(krypton_context handle, krypton_rhythm_group group,
-                           krypton_variation variation)
+void krypton_select_rhythm(krypton_context handle, uint32_t rhythm)
 {
     struct kr55_context_s *ctx = (struct kr55_context_s *)handle;
+    uint32_t value = rhythm;
+    uint32_t known = ((uint32_t)KR55_RHYTHM_GROUP_MASK
+                      << KR55_RHYTHM_GROUP_SHIFT) |
+                     (uint32_t)KR55_RHYTHM_VARIATION_MASK |
+                     (uint32_t)KRYPTON_APPLY_NEXT_CYCLE;
+    krypton_rhythm_group group =
+        (krypton_rhythm_group)((value >> KR55_RHYTHM_GROUP_SHIFT) &
+                               KR55_RHYTHM_GROUP_MASK);
+    krypton_variation variation =
+        (krypton_variation)(value & KR55_RHYTHM_VARIATION_MASK);
     uint8_t resolved;
     int next_cycle;
 
     if (ctx == 0) {
+        return;
+    }
+    if ((value & ~known) != 0u) {
         return;
     }
     if ((resolve_variation_arg(variation, &resolved, &next_cycle) == 0) ||
@@ -565,6 +587,10 @@ void krypton_select_rhythm(krypton_context handle, krypton_rhythm_group group,
          (unsigned int)KRYPTON_RHYTHM_GROUP_COUNT)) {
         return;
     }
+    if ((value & (uint32_t)KRYPTON_APPLY_NEXT_CYCLE) != 0u) {
+        next_cycle = 1;
+    }
+    ctx->sequencer.variation_buttons = (uint8_t)variation;
     if (next_cycle != 0) {
         kr55_pattern_select_buttons_deferred(
             ctx, (uint16_t)((uint16_t)1u << (unsigned int)group), resolved);
@@ -590,6 +616,13 @@ void krypton_select_rhythms(krypton_context handle, uint32_t group_buttons,
     if ((group_buttons & KRYPTON_APPLY_NEXT_CYCLE) != 0u) {
         next_cycle = 1;
     }
+    /* Record the pressed buttons as asserted: the panel switches hold their
+     * positions, and the raw A/B/C mask may hold several buttons until the
+     * priority chain resolves one. */
+    ctx->sequencer.variation_buttons =
+        (uint8_t)(variation &
+                  ((uint32_t)KRYPTON_VARIATION_A | KRYPTON_VARIATION_B |
+                   KRYPTON_VARIATION_C));
     if (next_cycle != 0) {
         kr55_pattern_select_buttons_deferred(ctx, buttons, resolved);
     } else {
@@ -609,6 +642,10 @@ void krypton_set_variation(krypton_context handle, krypton_variation variation)
     if (resolve_variation_arg(variation, &resolved, &next_cycle) == 0) {
         return;
     }
+    ctx->sequencer.variation_buttons = (uint8_t)(
+        (uint32_t)variation &
+        ((uint32_t)KRYPTON_VARIATION_A | KRYPTON_VARIATION_B |
+         KRYPTON_VARIATION_C));
     if (next_cycle != 0) {
         kr55_pattern_set_variation_deferred(ctx, resolved);
     } else {
@@ -773,6 +810,8 @@ int krypton_get_pattern_view(const krypton_context handle,
 
     view->group = (krypton_rhythm_group)group;
     view->variation = (krypton_variation)ctx->sequencer.variation;
+    view->group_buttons = ctx->sequencer.buttons;
+    view->variation_buttons = ctx->sequencer.variation_buttons;
     view->step_count = ctx->sequencer.steps;
     view->beats_per_measure = view_beats_per_measure(ctx->sequencer.steps);
 
@@ -783,8 +822,9 @@ int krypton_get_pattern_view(const krypton_context handle,
 
     /* The playhead is read from the sequencer in the same snapshot, so a host
      * marks the grid and the lamps without a second call. In MAIN mode the
-     * step indexes step_voices directly, including the bank 0 intro/fill-in
-     * cycle; during a transient intro or fill it indexes that figure. */
+     * step indexes step_voices directly, including the no-variation
+     * intro/fill-in cycle; during a transient intro or fill it indexes that
+     * figure. */
     view->running = ctx->sequencer.running;
     if (view->running == 0u) {
         /* An intro or fill that stops because no main pattern follows leaves

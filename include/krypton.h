@@ -29,7 +29,7 @@ extern "C" {
 /* Library version. major/minor/patch are packed as 0x00MMmmpp.
  * The plain integer constant keeps KRYPTON_VERSION_NUMBER usable in #if. */
 #define KRYPTON_VERSION_MAJOR 0
-#define KRYPTON_VERSION_MINOR 2
+#define KRYPTON_VERSION_MINOR 3
 #define KRYPTON_VERSION_PATCH 0
 #define KRYPTON_VERSION_NUMBER \
     ((KRYPTON_VERSION_MAJOR << 16) | (KRYPTON_VERSION_MINOR << 8) | \
@@ -109,17 +109,17 @@ typedef enum {
  * than one pressed button. The owner's manual does not describe simultaneous
  * A/B/C presses, but Electric Druid's analysis shows a mechanical right-to-left
  * (C -> B -> A) break-before-make +5V priority
- * chain: the highest bank wins, so C beats B beats A (A|B resolves to B, not
- * C). The selected bank is always a single A, B or C bit.
+ * chain: the highest variation wins, so C beats B beats A (A|B resolves to B,
+ * not C). The selected variation is always a single A, B or C bit.
  *
  * With no A/B/C button held the ROM address lines A9-A10 stay low (the 100k
- * pull-downs) and the machine plays bank 0, the group's intro and fill-in
- * figures, instead of one of the three main variations; that is
+ * pull-downs) and the machine plays the group's intro and fill-in figures
+ * instead of one of the three main variations; that is
  * KRYPTON_VARIATION_NONE, the zero value.
  *
- * OR KRYPTON_APPLY_NEXT_CYCLE into the value to defer the bank change to the
- * next pattern cycle while the sequencer runs. KRYPTON_VARIATION_COUNT is the
- * number of latched A/B/C banks, not the number of bit patterns. */
+ * OR KRYPTON_APPLY_NEXT_CYCLE into the value to defer the variation change to
+ * the next pattern cycle while the sequencer runs. KRYPTON_VARIATION_COUNT is
+ * the number of latched A/B/C variations, not the number of bit patterns. */
 typedef enum {
     KRYPTON_VARIATION_NONE = 0x00,
     KRYPTON_VARIATION_A = 0x01,
@@ -127,6 +127,129 @@ typedef enum {
     KRYPTON_VARIATION_C = 0x04,
     KRYPTON_VARIATION_COUNT = 3
 } krypton_variation;
+
+/* A single rhythm selection: one front-panel group with one A/B/C variation.
+ * The named KRYPTON_RHYTHM_* constants cover every panel pattern, so a host
+ * can ask for a rhythm by its musical name instead of naming the group and
+ * the variation separately:
+ *
+ *   krypton_select_rhythm(ctx, KRYPTON_RHYTHM_MAMBO);
+ *
+ * For an arbitrary pair, or for the unlatched intro/fill-in loop
+ * (KRYPTON_VARIATION_NONE), build the value with the KRYPTON_RHYTHM()
+ * constructor:
+ *
+ *   krypton_select_rhythm(
+ *       ctx, KRYPTON_RHYTHM(KRYPTON_GROUP_12_CHA_CHA_SAMBA_AFRO,
+ *                           KRYPTON_VARIATION_NONE));
+ *
+ * The value packs the group and variation into one integer; the layout is
+ * private. A group or variation value out of range leaves unknown bits set,
+ * and the selection ignores such a value instead of resolving it to another
+ * pattern. These are compile-time constants and add no code or data to the
+ * library. OR KRYPTON_APPLY_NEXT_CYCLE into the value to defer the change to
+ * the next pattern cycle while the sequencer runs. */
+#define KRYPTON_RHYTHM(group, variation) \
+    (((uint32_t)(group) << 4) | (uint32_t)(variation))
+
+typedef enum {
+    KRYPTON_RHYTHM_WALTZ =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_1_WALTZ, KRYPTON_VARIATION_A),
+    KRYPTON_RHYTHM_JAZZ_WALTZ =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_1_WALTZ, KRYPTON_VARIATION_B),
+    KRYPTON_RHYTHM_ROCK_WALTZ =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_1_WALTZ, KRYPTON_VARIATION_C),
+    KRYPTON_RHYTHM_BALLAD_1 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_2_BALLAD, KRYPTON_VARIATION_A),
+    KRYPTON_RHYTHM_BALLAD_2 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_2_BALLAD, KRYPTON_VARIATION_B),
+    KRYPTON_RHYTHM_BALLAD_3 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_2_BALLAD, KRYPTON_VARIATION_C),
+    KRYPTON_RHYTHM_FIVE_FOUR_1 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_3_5_4, KRYPTON_VARIATION_A),
+    KRYPTON_RHYTHM_FIVE_FOUR_2 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_3_5_4, KRYPTON_VARIATION_B),
+    KRYPTON_RHYTHM_FIVE_FOUR_3 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_3_5_4, KRYPTON_VARIATION_C),
+    KRYPTON_RHYTHM_MAMBO =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE, KRYPTON_VARIATION_A),
+    KRYPTON_RHYTHM_RUMBA =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE, KRYPTON_VARIATION_B),
+    KRYPTON_RHYTHM_BEGUINE =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE, KRYPTON_VARIATION_C),
+    KRYPTON_RHYTHM_POPS_1 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_5_POPS, KRYPTON_VARIATION_A),
+    KRYPTON_RHYTHM_POPS_2 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_5_POPS, KRYPTON_VARIATION_B),
+    KRYPTON_RHYTHM_POPS_3 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_5_POPS, KRYPTON_VARIATION_C),
+    KRYPTON_RHYTHM_ROCK_4 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_6_ROCK_4_5_6, KRYPTON_VARIATION_A),
+    KRYPTON_RHYTHM_ROCK_5 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_6_ROCK_4_5_6, KRYPTON_VARIATION_B),
+    KRYPTON_RHYTHM_ROCK_6 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_6_ROCK_4_5_6, KRYPTON_VARIATION_C),
+    KRYPTON_RHYTHM_ROCK_10 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_7_ROCK_10_11_12, KRYPTON_VARIATION_A),
+    KRYPTON_RHYTHM_ROCK_11 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_7_ROCK_10_11_12, KRYPTON_VARIATION_B),
+    KRYPTON_RHYTHM_ROCK_12 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_7_ROCK_10_11_12, KRYPTON_VARIATION_C),
+    KRYPTON_RHYTHM_DISCO_4 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_8_DISCO_4_5_6, KRYPTON_VARIATION_A),
+    KRYPTON_RHYTHM_DISCO_5 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_8_DISCO_4_5_6, KRYPTON_VARIATION_B),
+    KRYPTON_RHYTHM_DISCO_6 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_8_DISCO_4_5_6, KRYPTON_VARIATION_C),
+    KRYPTON_RHYTHM_FOX_TROT =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_9_FOX_TROT_SHUFFLE_MARCH, KRYPTON_VARIATION_A),
+    KRYPTON_RHYTHM_SHUFFLE =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_9_FOX_TROT_SHUFFLE_MARCH, KRYPTON_VARIATION_B),
+    KRYPTON_RHYTHM_MARCH =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_9_FOX_TROT_SHUFFLE_MARCH, KRYPTON_VARIATION_C),
+    KRYPTON_RHYTHM_SWING_1 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_10_SWING, KRYPTON_VARIATION_A),
+    KRYPTON_RHYTHM_SWING_2 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_10_SWING, KRYPTON_VARIATION_B),
+    KRYPTON_RHYTHM_SWING_3 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_10_SWING, KRYPTON_VARIATION_C),
+    KRYPTON_RHYTHM_BOSSANOVA_1 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_11_BOSSANOVA, KRYPTON_VARIATION_A),
+    KRYPTON_RHYTHM_BOSSANOVA_2 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_11_BOSSANOVA, KRYPTON_VARIATION_B),
+    KRYPTON_RHYTHM_BOSSANOVA_3 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_11_BOSSANOVA, KRYPTON_VARIATION_C),
+    KRYPTON_RHYTHM_CHA_CHA =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_12_CHA_CHA_SAMBA_AFRO, KRYPTON_VARIATION_A),
+    KRYPTON_RHYTHM_SAMBA =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_12_CHA_CHA_SAMBA_AFRO, KRYPTON_VARIATION_B),
+    KRYPTON_RHYTHM_AFRO =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_12_CHA_CHA_SAMBA_AFRO, KRYPTON_VARIATION_C),
+    KRYPTON_RHYTHM_ENKA =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_13_ENKA_TANGO_HABANERA, KRYPTON_VARIATION_A),
+    KRYPTON_RHYTHM_TANGO =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_13_ENKA_TANGO_HABANERA, KRYPTON_VARIATION_B),
+    KRYPTON_RHYTHM_HABANERA =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_13_ENKA_TANGO_HABANERA, KRYPTON_VARIATION_C),
+    KRYPTON_RHYTHM_ROCK_1 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_14_ROCK_1_2_3, KRYPTON_VARIATION_A),
+    KRYPTON_RHYTHM_ROCK_2 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_14_ROCK_1_2_3, KRYPTON_VARIATION_B),
+    KRYPTON_RHYTHM_ROCK_3 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_14_ROCK_1_2_3, KRYPTON_VARIATION_C),
+    KRYPTON_RHYTHM_ROCK_7 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_15_ROCK_7_8_9, KRYPTON_VARIATION_A),
+    KRYPTON_RHYTHM_ROCK_8 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_15_ROCK_7_8_9, KRYPTON_VARIATION_B),
+    KRYPTON_RHYTHM_ROCK_9 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_15_ROCK_7_8_9, KRYPTON_VARIATION_C),
+    KRYPTON_RHYTHM_DISCO_1 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_16_DISCO_1_2_3, KRYPTON_VARIATION_A),
+    KRYPTON_RHYTHM_DISCO_2 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_16_DISCO_1_2_3, KRYPTON_VARIATION_B),
+    KRYPTON_RHYTHM_DISCO_3 =
+        KRYPTON_RHYTHM(KRYPTON_GROUP_16_DISCO_1_2_3, KRYPTON_VARIATION_C),
+} krypton_rhythm;
 
 /* The two positions of the Swing Beat switch. SWING_ONLY applies the swing
  * setting to the Swing rhythm group; ALL_RHYTHMS applies it to every pattern.
@@ -173,24 +296,23 @@ void krypton_process(krypton_context ctx, int16_t *stereo_out, size_t frames);
  * function; the library imposes no note map. */
 void krypton_trigger(krypton_context ctx, krypton_instr instr, uint8_t velocity);
 
-/* Select the pattern the sequencer plays. The group is a front-panel button and
- * the variation is a KRYPTON_VARIATION_A/B/C bit mask. An invalid group or a
- * variation mask with unknown bits is ignored; a mask with several A/B/C bits
- * resolves to the highest bank (C before B before A). While the sequencer is
- * running the new pattern takes over at the current playhead position, so a
- * rhythm change does not restart the beat; while it is stopped the new pattern
- * starts at its first step. If an intro or fill-in is playing, the latch stays
- * set and the new group's corresponding figure takes over at that same step.
- * A switch into a shorter meter after its reset step has passed misses that
- * reset, so the playhead runs to the 32-step block boundary before wrapping
- * into the new meter. OR KRYPTON_APPLY_NEXT_CYCLE into `variation` to finish
- * the current cycle first, exactly as the group-button flag does for
- * krypton_select_rhythms(). Use krypton_set_variation() to switch banks
- * without changing the group. Passing KRYPTON_VARIATION_NONE selects the
- * group's bank 0, whose intro and fill-in figures loop measure by measure as
- * when no A/B/C button is latched. */
-void krypton_select_rhythm(krypton_context ctx, krypton_rhythm_group group,
-                           krypton_variation variation);
+/* Select the pattern the sequencer plays from one KRYPTON_RHYTHM_* named
+ * rhythm, or from a KRYPTON_RHYTHM(group, variation) value for an arbitrary
+ * group and variation. An invalid value is ignored. A value built from several
+ * A/B/C bits resolves to the highest variation (C before B before A). While the
+ * sequencer is running the new pattern takes over at the current playhead
+ * position, so a rhythm change does not restart the beat; while it is stopped
+ * the new pattern starts at its first step. If an intro or fill-in is
+ * playing, the latch stays set and the new group's corresponding figure takes
+ * over at that same step. A switch into a shorter meter after its reset step
+ * has passed misses that reset, so the playhead runs to the 32-step block
+ * boundary before wrapping into the new meter. OR KRYPTON_APPLY_NEXT_CYCLE
+ * into `rhythm` to finish the current cycle first, exactly as the group-button
+ * flag does for krypton_select_rhythms(). Use krypton_set_variation() to
+ * switch variations without changing the group. Passing a rhythm whose variation
+ * is KRYPTON_VARIATION_NONE plays the group's intro and fill-in figures,
+ * which loop measure by measure as when no A/B/C button is latched. */
+void krypton_select_rhythm(krypton_context ctx, uint32_t rhythm);
 
 /* Select a pattern from a set of simultaneously pressed group buttons, the way
  * the panel behaves when several rhythm selectors are held together. Bit n of
@@ -231,30 +353,30 @@ void krypton_select_rhythm(krypton_context ctx, krypton_rhythm_group group,
  * leave A5-A8 low, so the hardware falls back to group 1 (Waltz) in triple
  * time with all a/b/c lines low; this call resolves a zero mask the same way
  * instead of ignoring it. KRYPTON_VARIATION_NONE likewise models no A/B/C
- * button being latched, which selects the group's bank 0 intro/fill-in loop.
+ * button being latched, which plays the group's intro/fill-in loop.
  *
  * While the sequencer is stopped a selection takes effect at once and starts
  * at its first step, with or without the flag. A variation mask with unknown
- * bits, or a bank with no pattern, is ignored; several A/B/C bits resolve to
- * the highest bank (C before B before A). This flag mirrors the scheduling of
- * the sibling Mini Pops library. */
+ * bits, or a variation with no pattern, is ignored; several A/B/C bits resolve
+ * to the highest variation (C before B before A). This flag mirrors the
+ * scheduling of the sibling Mini Pops library. */
 void krypton_select_rhythms(krypton_context ctx, uint32_t group_buttons,
                             krypton_variation variation);
 
-/* Switch the A/B/C variation bank of the selected group without restarting the
- * playhead. The new bank takes over at the current step, as the hardware's
- * bank address lines do; while an intro or fill-in is playing, bank 0 is
- * forced for that figure and the new bank takes over when it returns to the
- * main pattern. While a deferred selection from
+/* Switch the A/B/C variation of the selected group without restarting the
+ * playhead. The new variation takes over at the current step, as the hardware's
+ * A9/A10 address lines do; while an intro or fill-in is playing, the unlatched
+ * variation is forced for that figure and the new variation takes over when it
+ * returns to the main pattern. While a deferred selection from
  * krypton_select_rhythms() is pending, the change is folded into that pending
  * selection instead and takes effect with it at the cycle wrap. OR
- * KRYPTON_APPLY_NEXT_CYCLE into `variation` to defer a standalone bank
+ * KRYPTON_APPLY_NEXT_CYCLE into `variation` to defer a standalone variation
  * change to the next cycle while running; a stopped sequencer applies it at
- * once. Passing KRYPTON_VARIATION_NONE releases the A/B/C bank and switches to
- * the group's bank 0 intro/fill-in loop at the current step, just as the bank
- * address lines do when the last variation button is let go. A variation mask
- * with unknown bits, or a bank with no pattern, is ignored; several A/B/C bits
- * resolve to the highest bank (C before B before A). */
+ * once. Passing KRYPTON_VARIATION_NONE releases the latched variation and
+ * switches to the group's intro/fill-in loop at the current step, just as the
+ * A9/A10 lines do when the last variation button is let go. A variation mask
+ * with unknown bits, or a variation with no pattern, is ignored; several
+ * A/B/C bits resolve to the highest variation (C before B before A). */
 void krypton_set_variation(krypton_context ctx, krypton_variation variation);
 
 /* Start the selected pattern at its first step. The clock advances while
@@ -332,7 +454,18 @@ typedef enum {
  * UIs. It is a snapshot: the sequencer may fire steps while it is read. */
 struct krypton_pattern_view {
     krypton_rhythm_group group;    /* selected front-panel group */
-    krypton_variation variation;   /* selected A/B/C bank or VARIATION_NONE */
+    krypton_variation variation;   /* selected A/B/C variation or NONE */
+
+    /* The panel button state as asserted through the selection calls: bit n of
+     * group_buttons is the held rhythm button whose krypton_rhythm_group value
+     * is n, and several buttons may be set; variation_buttons is the held
+     * A/B/C button bitmask (A|B possible) or zero (KRYPTON_VARIATION_NONE) when
+     * nothing is latched. A deferred selection reports its buttons at once,
+     * while `group` and `variation` above only switch when it takes over. The
+     * power-on default reports the Waltz button and variation A. An invalid
+     * argument leaves the button state as it was. */
+    uint16_t group_buttons;
+    uint8_t variation_buttons;
 
     /* Length of the pattern in sixteenth-note steps, after the beat buttons
      * have trimmed it: 32 (two 4/4 bars), 24 (3/4 or 6/8) or 20 (5/4). Zero

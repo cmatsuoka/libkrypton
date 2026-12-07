@@ -129,6 +129,7 @@ int main(int argc, char **argv)
     size_t frames;
     unsigned int group_arg = (unsigned int)KRYPTON_GROUP_4_MAMBO_RUMBA_BEGUINE;
     unsigned int variation_arg = (unsigned int)KRYPTON_VARIATION_B;
+    uint32_t rhythm;
     unsigned int bpm = 120u;
     unsigned int milliseconds = 2000u;
     const char *path = "play_rhythm.wav";
@@ -193,8 +194,13 @@ int main(int argc, char **argv)
     }
     print_pattern(&view);
 
-    krypton_select_rhythm(ctx, (krypton_rhythm_group)group_arg,
-                          (krypton_variation)variation_arg);
+    /* A fixed rhythm needs no arguments at all: the named constants select
+     * it directly, e.g. krypton_select_rhythm(ctx, KRYPTON_RHYTHM_MAMBO).
+     * This host takes a group and a variation on the command line, so the
+     * KRYPTON_RHYTHM() constructor builds the same packed value from them. */
+    rhythm = KRYPTON_RHYTHM((krypton_rhythm_group)group_arg,
+                            (krypton_variation)variation_arg);
+    krypton_select_rhythm(ctx, rhythm);
     krypton_set_tempo(ctx, (uint16_t)bpm, 0u);
     krypton_start(ctx);
 
