@@ -1,0 +1,39 @@
+# Changelog
+
+## 0.3.0 (unreleased)
+
+External clock sync and a named-rhythm selection API.
+
+- Add support to external MIDI clock. `krypton_set_tempo(ctx, 0, 0)` selects
+  an external 24-PPQN clock, driven one tick at a time by the new
+  `krypton_clock_tick()`.
+- Switching clock sources mid-step restarts the step in play on the new grid,
+  and start/stop clear the clock counters.
+- `krypton_select_rhythm()` takes a single packed value. `KRYPTON_RHYTHM`
+  `(group, variation)` builds an arbitrary pair based on group and variant.
+- The pattern view reports the asserted panel buttons: `group_buttons` for the
+  held rhythm-button mask and `variation_buttons` for the held A/B/C bitmask,
+  while `group` and `variation` keep reporting the resolved winners.
+
+## 0.2.0 (2026-12-07)
+
+Instrument recalibration against reference recordings and sequencer refinements.
+
+- The cymbal is reworked as three shaped VCA paths: a fast ting, a low-passed
+  strike burst and the slow body.
+- The rimshot is reworked as a clamped bridged-T ring, retuned to an 8.5 ms
+  ring with a 0.8 ms forced attack.
+- The bass drum gains a trigger feedthrough click summed after the saturator
+  and DC blocker.
+- The low tom gains the tom tom's longer noise tail, running to about 726 ms.
+- Swing displacement is spread evenly within each eighth-note pair, keeping
+  the eighth-pair lengths and off-beat onsets unchanged.
+- Rhythm selections now apply during a running fill. A group change swaps to
+  the new group's figure at the current step and a queued NEXT_CYCLE selection
+  takes over when the fill ends.
+- Reverb damping adjusted for higher frequencies; cymbal instrument gain
+  adjusted.
+
+## 0.1.0 (2026-12-05)
+
+Initial version with twelve analogue percussion voices and 48 rhythms.
