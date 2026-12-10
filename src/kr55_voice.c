@@ -544,16 +544,22 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
         voice->metal_body_hp_env_coef_q30 =
             kr55_one_pole_coef_us(config->metal_body_hp_us, sample_rate);
         voice->metal_body_air_gain_q16 = config->metal_body_air_gain_q16;
+        kr55_biquad_scale(&voice->metal_body_air,
+                          voice->metal_body_air_gain_q16);
         voice->metal_diff_gain_q16 = config->metal_diff_gain_q16;
         cymbal_bandpass(&voice->metal_diff_hp,
                         config->metal_diff_hp_hz, config->metal_diff_lp_hz,
                         CYMBAL_DIFF_BP_PEAK_Q16, sample_rate);
+        kr55_biquad_scale(&voice->metal_diff_hp,
+                          voice->metal_diff_gain_q16);
         voice->metal_body_nonlinear_gain_q16 =
             config->metal_body_nonlinear_gain_q16;
         cymbal_bandpass(&voice->metal_body_nonlinear_hp,
                         config->metal_body_nonlinear_hp_hz,
                         config->metal_body_nonlinear_lp_hz,
                         CYMBAL_BODY_BP_PEAK_Q16, sample_rate);
+        kr55_biquad_scale(&voice->metal_body_nonlinear_hp,
+                          voice->metal_body_nonlinear_gain_q16);
         kr55_biquad_set_lowpass(&voice->out_lp, config->out_lp_hz,
                                 sample_rate);
         kr55_dc_block_init(&voice->snare_dc, 20u, sample_rate);

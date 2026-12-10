@@ -476,9 +476,7 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
                       ? kr55_biquad_process(&voice->metal_body_air, ting_src)
                       : 0;
 
-        ting_src = kr55_sat_add_q31(ting_src,
-            kr55_sat_i64_to_i32(kr55_mul_q31_gain(air,
-                voice->metal_body_air_gain_q16)));
+        ting_src = kr55_sat_add_q31(ting_src, air);
     }
 
     /* The squared ting source carries the pair-difference family; the
@@ -489,9 +487,7 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
             ((int64_t)ting_src * (int64_t)ting_src) >> 31);
 
         diff = kr55_biquad_process(&voice->metal_diff_hp, diff);
-        ting_src = kr55_sat_add_q31(ting_src,
-            kr55_sat_i64_to_i32(kr55_mul_q31_gain(diff,
-                voice->metal_diff_gain_q16)));
+        ting_src = kr55_sat_add_q31(ting_src, diff);
     }
 
     /* The body: the band-limited copy that carries the difference-tone
@@ -500,10 +496,8 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
     if (voice->metal_body_nonlinear_gain_q16 != 0) {
         int32_t square = kr55_sat_i64_to_i32(
             ((int64_t)src * (int64_t)src) >> 31);
-        nonlinear = kr55_sat_i64_to_i32(kr55_mul_q31_gain(
-            square, voice->metal_body_nonlinear_gain_q16));
         nonlinear = kr55_biquad_process(&voice->metal_body_nonlinear_hp,
-                                        nonlinear);
+                                        square);
     }
     bed = (bus != 0) ? kr55_biquad_process(&voice->metal_tone, src) : 0;
     bed = (bus != 0) ? kr55_biquad_process(&voice->metal_body_hp, bed) : 0;
