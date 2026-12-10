@@ -185,7 +185,6 @@ static unsigned int bus_need_for_engine(uint8_t engine)
         return KR55_BUS_NEED_RING1 | KR55_BUS_NEED_NOISE_RAW;
     case KR55_ENGINE_CLOSED_HAT:
     case KR55_ENGINE_OPEN_HAT:
-    case KR55_ENGINE_RIMSHOT:
         return KR55_BUS_NEED_RING1;
     case KR55_ENGINE_COWBELL:
         return KR55_BUS_NEED_RING2;
