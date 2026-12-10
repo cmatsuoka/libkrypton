@@ -449,11 +449,8 @@ void kr55_engine_cymbal_trigger(struct kr55_voice *voice)
     kr55_biquad_clear(&voice->metal_diff_hp);
     kr55_biquad_clear(&voice->metal_diff_lp);
     kr55_biquad_clear(&voice->out_lp);
-    kr55_biquad_clear(&voice->noise_hp);
-    kr55_env2_trigger(&voice->noise_env);
     kr55_dc_block_reset(&voice->snare_dc);
     kr55_end_gate_reset(&voice->gate);
-    kr55_end_gate_reset(&voice->wash_gate);
 }
 
 int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
@@ -471,7 +468,6 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
     int32_t gate_value;
     int32_t rect;
     int32_t rect_dc;
-    int32_t wash;
     int32_t out;
 
     /* The ting: the sheet's 4.8 kHz coupling, with the air shelf that lifts
@@ -536,21 +532,6 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
             strike_out, voice->metal_strike_gain_q16));
     }
 
-    /* The wash is the shared white noise, low-band shaped, over its own
-     * envelope and end gate. */
-    {
-        int32_t noise = (bus != 0)
-                        ? kr55_biquad_process(&voice->noise_hp, bus->noise_raw)
-                        : 0;
-
-        wash = kr55_mul_q30_q31(kr55_env2_process(&voice->noise_env), noise);
-        wash = kr55_mul_q30_q31(
-            kr55_end_gate_process(&voice->wash_gate,
-                                  kr55_env2_level(&voice->noise_env)), wash);
-        wash = kr55_sat_i64_to_i32(kr55_mul_q31_gain(wash,
-                                                     voice->wash_gain_q16));
-    }
-
     /* The VCA control bleed: |Ring1| low passed at ~3 kHz, DC blocked, and
      * applied as an AM depth on the ting path. The control feedthrough puts
      * the +/-beat sidebands around the metallic lines. */
@@ -575,14 +556,11 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
                 voice->metal_slow_gain_q16))));
     out = kr55_sat_add_q31(out,
                            kr55_mul_q30_q31(gate_value, strike_out));
-    out = kr55_sat_add_q31(out, wash);
 
     if (kr55_env2_idle(&voice->metal_fast)
         && kr55_env2_idle(&voice->metal_slow)
         && kr55_env2_idle(&voice->metal_strike)
-        && kr55_env2_idle(&voice->noise_env)
-        && (voice->gate.idle != 0)
-        && (voice->wash_gate.idle != 0)) {
+        && (voice->gate.idle != 0)) {
         voice->active = 0;
     }
 

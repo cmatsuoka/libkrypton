@@ -528,19 +528,6 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
         kr55_biquad_set_lowpass(&voice->metal_body_nonlinear_lp,
                                 config->metal_body_nonlinear_lp_hz,
                                 sample_rate);
-        /* The sub-6 kHz wash is the shared red noise through its own slow
-         * envelope, independent of the metallic VCA chain. */
-        kr55_env2_set_times(&voice->noise_env,
-                            config->noise_fast_us, config->noise_slow_us,
-                            config->noise_fast_amp_q30,
-                            config->noise_slow_amp_q30, sample_rate);
-        kr55_env2_set_attack(&voice->noise_env, config->wash_attack_us,
-                             sample_rate);
-        if (config->noise_hp_hz != 0u) {
-            kr55_biquad_set_highpass(&voice->noise_hp, config->noise_hp_hz,
-                                     sample_rate);
-        }
-        voice->wash_gain_q16 = config->wash_gain_q16;
         kr55_biquad_set_lowpass(&voice->out_lp, config->out_lp_hz,
                                 sample_rate);
         kr55_dc_block_init(&voice->snare_dc, 20u, sample_rate);
@@ -561,8 +548,6 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
                 kr55_mul_q16(voice->metal_slow_gain_q16, voice->trim_q16);
             voice->metal_strike_gain_q16 =
                 kr55_mul_q16(voice->metal_strike_gain_q16, voice->trim_q16);
-            voice->wash_gain_q16 =
-                kr55_mul_q16(voice->wash_gain_q16, voice->trim_q16);
             voice->trim_q16 = KR55_Q16_ONE;
         }
         break;
