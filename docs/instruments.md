@@ -557,11 +557,14 @@ family:
 | ting AM control | abs(Ring1), LP 3 kHz, DC 20 Hz | VCA feedthrough, 0.28 depth (the `rattle_gain` slot) |
 | gate threshold / release | 4.5 % / 2.0 s fit (~0.8 s) | bounds and fades the metallic tail |
 | trim | 2.0 (Q16) | restores the level lost to the Ring1 headroom scale |
-| mix placement | -3 dB | folded into the envelope and path gains at setup, no per-sample gain |
+| mix placement | -3 dB | folded into the fitted amplitudes and path weights, no per-sample gain |
 
-At setup the 2.0 trim and the -3 dB placement fold into the path gains, so the
-ting stages run at 0.991/0.227, the strike at 0.566 and the body at 0.227; no
-per-sample gain stage is added.
+The -3 dB mix placement is folded into the fitted amplitudes and path weights.
+At setup the 2.0 trim folds into those constants, so the ting stages run at
+0.991/0.227, the strike at 0.566 and the body at 0.227. The air-shelf,
+difference-band, nonlinear, strike and body weights are then folded into their
+biquad coefficients, so the process path adds the filter outputs directly and
+no per-sample gain stage is added.
 
 Each squared-source difference band is a single band-pass biquad centred on the
 midpoint of its two corner frequencies, with Q set to the centre over the

@@ -1,12 +1,11 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-12-10)
 
-External clock sync and a named-rhythm selection API.
+External clock sync and sound generation optimizations.
 
 - Add support to external MIDI clock. `krypton_set_tempo(ctx, 0, 0)` selects
-  an external 24-PPQN clock, driven one tick at a time by the new
-  `krypton_clock_tick()`.
+  an external 24-PPQN clock, driven one tick at a time by `krypton_clock_tick()`.
 - Switching clock sources mid-step restarts the step in play on the new grid,
   and start/stop clear the clock counters.
 - `krypton_select_rhythm()` takes a single packed value. `KRYPTON_RHYTHM`
@@ -14,6 +13,15 @@ External clock sync and a named-rhythm selection API.
 - The pattern view reports the asserted panel buttons: `group_buttons` for the
   held rhythm-button mask and `variation_buttons` for the held A/B/C bitmask,
   while `group` and `variation` keep reporting the resolved winners.
+- The cymbal's per-sample path drops several multiplies: the branch, slow and
+  strike gains are folded into the biquad coefficients, the squared-source
+  difference-band high-pass/low-pass cascades become single band-pass biquads,
+  and the separate white-noise wash is removed.
+- Skip the redundant 64->32 saturating clamp on products that cannot overflow.
+- Drop the rimshot's unused Ring1 bus requirement so the bus is not computed
+  and mixed for a voice that never reads it.
+- Add optional pre-compute of the Ring1 bus and the cymbal's filter-chain,
+  trading memory for CPU on constrained systems (disabled by default).
 
 ## 0.2.0 (2026-12-07)
 
