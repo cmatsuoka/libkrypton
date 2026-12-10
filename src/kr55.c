@@ -199,6 +199,17 @@ static unsigned int bus_need_for_engine(uint8_t engine)
     }
 }
 
+/* One active voice's bus. A conga without a noise attack (rattle gain zero,
+ * the low conga) does not read the noise bus, so it must not keep it alive. */
+static unsigned int voice_bus_need(const struct kr55_voice *voice)
+{
+    if ((voice->engine == KR55_ENGINE_CONGA) &&
+        (voice->rattle_gain_q16 == 0)) {
+        return 0u;
+    }
+    return bus_need_for_engine(voice->engine);
+}
+
 /* The buses needed by the voices that are active at the start of the call.
  * Triggers are not allowed to run concurrently with krypton_process(), so no
  * voice can become active mid-buffer and this is an upper bound throughout. */
@@ -212,7 +223,7 @@ static unsigned int context_bus_need(const struct kr55_context_s *ctx,
     for (v = 0u; v < (unsigned int)KRYPTON_INSTR_COUNT; v++) {
         if (ctx->voices[v].active != 0) {
             active++;
-            need |= bus_need_for_engine(ctx->voices[v].engine);
+            need |= voice_bus_need(&ctx->voices[v]);
         }
     }
     *active_count = active;

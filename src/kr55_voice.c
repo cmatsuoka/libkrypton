@@ -250,20 +250,22 @@ static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
     },
     /* The low conga: a 154 -> 131 Hz body over a 60 ms pitch sweep with one
      * ~45 ms decay stage (the two stages share a rate and carry 90 % / 10 %
-     * so they sum to a single exponential, as the measured sample does). A
-     * short 700 Hz-low-passed noise burst is the conga's attack; it also
-     * carries the trigger bleed the hardware mixes into this voice. The
-     * default -3 dB level is folded into the existing body and attack gains,
-     * so it costs no extra per-sample work. */
+     * so they sum to a single exponential, as the measured sample does). It
+     * has no noise attack: the original 700 Hz-low-passed burst sat about
+     * 50 dB under the body and was inaudible, so its gain is zero and the
+     * engine (and the bus mask) skips the attack and its envelope entirely.
+     * The trigger bleed it carried is below the body too. The noise envelope
+     * and low-pass fields are zeroed: with no rattle gain the voice never
+     * triggers or processes them, so setup leaves that path uninitialised. */
     [KRYPTON_INSTR_LOW_CONGA] = {
         KR55_ENGINE_CONGA,
         154u, 131u, 60000u,
         160000u, 160000u, Q30_PERCENT(90), Q30_PERCENT(10), 2000u,
         (int32_t)(((int64_t)7071 * KR55_Q16_ONE) / 10000),
-        2000u, 8000u, Q30_PERCENT(60), Q30_PERCENT(40),
-        0u, 700u,
+        0u, 0u, 0, 0,
+        0u, 0u,
         (int32_t)(((int64_t)5000 * KR55_Q30_ONE) / 1000000), 20000u,
-        (int32_t)(((int64_t)849 * KR55_Q16_ONE) / 10000), KR55_Q16_ONE
+        0, KR55_Q16_ONE
     },
     /* The high conga is calibrated to an Electric Druid high-conga capture:
      * the body sweeps 176 -> 166 Hz (172.5 -> 166.5 Hz by the harness
@@ -271,9 +273,9 @@ static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
      * still audible at its end, so the shared end gate closes at 0.5 % with
      * a short release, bounding the voice at the captured ~281 ms (T20/T40
      * 108/231 ms). The capture also has a short, brighter attack click than
-     * the low conga, so the high conga's noise attack is low-passed at
-     * 5 kHz, carries 24 %, and uses a 1 ms ramp (the low conga keeps its
-     * 700 Hz / 12 % / 2 ms soft thump). */
+     * the low conga, so the high conga keeps a noise attack low-passed at
+     * 5 kHz, carrying 24 %, with a 1 ms ramp; the low conga's inaudible
+     * attack was removed. */
     [KRYPTON_INSTR_HIGH_CONGA] = {
         KR55_ENGINE_CONGA,
         176u, 166u, 50000u,
@@ -661,15 +663,20 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
         break;
 
     case KR55_ENGINE_CONGA:
-        kr55_env2_set_times(&voice->noise_env,
-                            config->noise_fast_us, config->noise_slow_us,
-                            config->noise_fast_amp_q30,
-                            config->noise_slow_amp_q30,
-                            sample_rate);
-        kr55_env2_set_attack(&voice->noise_env, config->env_attack_us,
-                             sample_rate);
-        kr55_biquad_set_lowpass(&voice->out_lp, config->out_lp_hz,
+        /* A zero rattle gain (the low conga) means the noise attack is never
+         * triggered or processed, so leave its envelope and low-pass
+         * uninitialised rather than programming a dead path. */
+        if (voice->rattle_gain_q16 != 0) {
+            kr55_env2_set_times(&voice->noise_env,
+                                config->noise_fast_us, config->noise_slow_us,
+                                config->noise_fast_amp_q30,
+                                config->noise_slow_amp_q30,
                                 sample_rate);
+            kr55_env2_set_attack(&voice->noise_env, config->env_attack_us,
+                                 sample_rate);
+            kr55_biquad_set_lowpass(&voice->out_lp, config->out_lp_hz,
+                                    sample_rate);
+        }
         kr55_end_gate_init(&voice->gate, config->gate_threshold_q30,
                            config->gate_release_us, sample_rate);
         break;

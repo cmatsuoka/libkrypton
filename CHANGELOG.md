@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+- The low conga drops its inaudible noise attack (about 50 dB under the body)
+  and no longer requests the noise bus.
+
 ## 0.3.0 (2026-12-10)
 
 External clock sync and sound generation optimizations.

@@ -13,10 +13,11 @@
  *               goes through a soft asymmetric saturator (the knee shape and
  *               the strong measured even partial), a ~20 Hz DC blocker, an
  *               ~11 kHz output roll-off and the end gate that bounds the tail.
- *   Conga:      sin(154 -> 131 Hz) * env over a 60 ms pitch sweep, plus a
- *               short low-passed noise attack carrying the trigger bleed.
- *               The high conga reuses the engine at 176 -> 166 Hz and bounds
- *               its trimmed reference tail with the shared end gate.
+ *   Conga:      sin(154 -> 131 Hz) * env over a 60 ms pitch sweep. The high
+ *               conga reuses the engine at 176 -> 166 Hz, bounds its trimmed
+ *               reference tail with the shared end gate, and adds a short
+ *               low-passed noise attack (the low conga has none: its attack
+ *               was inaudible, so a zero rattle gain skips it entirely).
  *   Tom:        the congas' swept body run through the light clipping branch,
  *               plus (bass tom) a short strike pitch overshoot for the bright
  *               first cycles, and a red noise bed from the shared noise bus
@@ -195,11 +196,16 @@ int32_t kr55_engine_snare_process(struct kr55_voice *voice,
 void kr55_engine_conga_trigger(struct kr55_voice *voice)
 {
     kr55_body_trigger(&voice->body);
-    kr55_env2_trigger(&voice->noise_env);
 
-    /* The attack filter is cleared so a retrigger cannot leak the previous
-     * hit's noise state into the new strike. */
-    kr55_biquad_clear(&voice->out_lp);
+    /* A zero rattle gain means the voice has no noise attack (the low
+     * conga): skip its envelope and filter so nothing of it runs. */
+    if (voice->rattle_gain_q16 != 0) {
+        kr55_env2_trigger(&voice->noise_env);
+
+        /* The attack filter is cleared so a retrigger cannot leak the
+         * previous hit's noise state into the new strike. */
+        kr55_biquad_clear(&voice->out_lp);
+    }
     kr55_end_gate_reset(&voice->gate);
 }
 
@@ -207,11 +213,16 @@ int32_t kr55_engine_conga_process(struct kr55_voice *voice,
                                   const struct kr55_bus_frame *bus)
 {
     int32_t body = kr55_body_process(&voice->body);
-    int32_t attack;
+    int32_t attack = 0;
     int32_t out;
     int64_t mixed;
+    int noise_idle = 1;
 
-    attack = shaped_noise(voice, &voice->noise_env, &voice->out_lp, bus, 0);
+    if (voice->rattle_gain_q16 != 0) {
+        attack = shaped_noise(voice, &voice->noise_env, &voice->out_lp,
+                              bus, 0);
+        noise_idle = kr55_env2_idle(&voice->noise_env);
+    }
 
     mixed = kr55_mul_q31_gain(body, voice->body_gain_q16)
           + (int64_t)attack;
@@ -226,12 +237,11 @@ int32_t kr55_engine_conga_process(struct kr55_voice *voice,
                                              kr55_env2_level(&voice->body.env));
 
         out = kr55_mul_q30_q31(gate, out);
-        if (kr55_body_idle(&voice->body) &&
-            kr55_env2_idle(&voice->noise_env) && (voice->gate.idle != 0)) {
+        if (kr55_body_idle(&voice->body) && noise_idle &&
+            (voice->gate.idle != 0)) {
             voice->active = 0;
         }
-    } else if (kr55_body_idle(&voice->body) &&
-               kr55_env2_idle(&voice->noise_env)) {
+    } else if (kr55_body_idle(&voice->body) && noise_idle) {
         voice->active = 0;
     }
 
