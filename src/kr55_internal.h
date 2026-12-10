@@ -537,6 +537,11 @@ struct kr55_voice {
     int32_t rim_rail_q31;    /* clamp rail, Q31 */
     int32_t rim_hp_lp;       /* output high-pass low-pass state, Q31 */
     int32_t rim_hp_coef;     /* output high-pass one-pole rate, Q30 */
+#ifdef KRYPTON_RENDER_LTI
+    uint32_t lti_pos;        /* cymbal component buffer read position */
+    uint32_t lti_len;        /* cymbal component buffer length */
+    uint32_t lti_blend;      /* blend region length at the wrap */
+#endif
 };
 
 #if KR55_FX_REVERB
@@ -644,6 +649,12 @@ int32_t kr55_engine_claves_process(struct kr55_voice *voice);
 void kr55_engine_cymbal_trigger(struct kr55_voice *voice);
 int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
                                    const struct kr55_bus_frame *bus);
+#ifdef KRYPTON_RENDER_LTI
+/* Render the cymbal's filter-chain components into the loop buffers. Called
+ * once at context init. */
+void kr55_cymbal_lti_fill(struct kr55_voice *voice, struct kr55_buses *buses,
+                          uint32_t sample_rate);
+#endif
 void kr55_engine_closed_hat_trigger(struct kr55_voice *voice);
 int32_t kr55_engine_closed_hat_process(struct kr55_voice *voice,
                                        const struct kr55_bus_frame *bus);

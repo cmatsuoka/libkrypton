@@ -71,6 +71,10 @@ void kr55_init(struct kr55_context_s *ctx, uint32_t sample_rate)
     ctx->sample_rate = sample_rate;
     kr55_buses_init(&ctx->buses, sample_rate);
     kr55_voice_init_all(ctx);
+#ifdef KRYPTON_RENDER_LTI
+    kr55_cymbal_lti_fill(&ctx->voices[KRYPTON_INSTR_CYMBAL], &ctx->buses,
+                         sample_rate);
+#endif
     kr55_mixer_init(&ctx->mixer);
     kr55_pattern_init(ctx);
     /* The reverb controls are reset here, but the delay memory is not
@@ -130,6 +134,10 @@ void krypton_set_sample_rate(krypton_context handle, uint32_t sample_rate)
     ctx->sample_rate = sample_rate;
     kr55_buses_init(&ctx->buses, sample_rate);
     kr55_voice_init_all(ctx);
+#ifdef KRYPTON_RENDER_LTI
+    kr55_cymbal_lti_fill(&ctx->voices[KRYPTON_INSTR_CYMBAL], &ctx->buses,
+                         sample_rate);
+#endif
     kr55_pattern_set_sample_rate(ctx);
 
 #if KR55_FX_REVERB

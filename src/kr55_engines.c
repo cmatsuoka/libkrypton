@@ -434,6 +434,116 @@ int32_t kr55_engine_claves_process(struct kr55_voice *voice)
  * metallic gate behind its own end gate, so it carries the recorded
  * broadband tail and ends where the recording ends. */
 
+/* The cymbal's filter-chain outputs before the envelopes and gates. Shared by
+ * the normal process and the pre-rendered component fill. */
+static void cymbal_components(struct kr55_voice *voice, int32_t src,
+                              int32_t *ting_src_out, int32_t *bed_out,
+                              int32_t *rect_dc_out)
+{
+    int32_t ting_src = kr55_biquad_process(&voice->metal_hp, src);
+    int32_t air = kr55_biquad_process(&voice->metal_body_air, ting_src);
+    int32_t nonlinear = 0;
+    int32_t bed;
+    int32_t rect_dc;
+
+    ting_src = kr55_sat_add_q31(ting_src, air);
+    if (voice->metal_diff_gain_q16 != 0) {
+        int32_t diff = kr55_sat_i64_to_i32(
+            ((int64_t)ting_src * (int64_t)ting_src) >> 31);
+
+        diff = kr55_biquad_process(&voice->metal_diff_hp, diff);
+        ting_src = kr55_sat_add_q31(ting_src, diff);
+    }
+    if (voice->metal_body_nonlinear_gain_q16 != 0) {
+        int32_t square = kr55_sat_i64_to_i32(
+            ((int64_t)src * (int64_t)src) >> 31);
+
+        nonlinear = kr55_biquad_process(&voice->metal_body_nonlinear_hp,
+                                        square);
+    }
+    bed = kr55_biquad_process(&voice->metal_tone, src);
+    bed = kr55_biquad_process(&voice->metal_body_hp, bed);
+    bed = kr55_sat_add_q31(bed, nonlinear);
+
+    rect_dc = kr55_abs_i32(src);
+    rect_dc = kr55_biquad_process(&voice->out_lp, rect_dc);
+    rect_dc = kr55_dc_block_process(&voice->snare_dc, rect_dc);
+
+    *ting_src_out = ting_src;
+    *bed_out = bed;
+    *rect_dc_out = rect_dc;
+}
+
+#ifdef KRYPTON_RENDER_LTI
+/* One pre-rendered set of cymbal components. 0.4 s at 44.1 kHz is the
+ * reasonable compromise: the cymbal hit is 1.25 s with a ~1.06 s audible
+ * tail, so the components loop inside a hit, but a 1 s set (to avoid the
+ * repeat) would not fit with the Ring1 buffer and the module base. The
+ * buffer is rendered in one continuous run with no warm-up so its head is
+ * the cold-start attack: the live chain's trigger clears the filter banks
+ * and the settling supplies the recorded first milliseconds. Repeating the
+ * head under a still-open envelope would re-energize the tail and drag the
+ * T40 out of range, so the reader skips the head on repeats: at the wrap
+ * it crossfades the 20 ms recorded after the loop into position
+ * `lti_blend` and then continues from `2 * lti_blend` (40 ms). The blend
+ * happens in the reader over those 20 ms only, leaving the whole buffer pristine: the
+ * first pass plays the rendered run untouched, and the dips of blending
+ * independent noise stretches land only at the wrap times, masked by the
+ * strike in the first pass and quiet in the repeats.
+ * The buffers stay file-scope (shared by contexts) like the Ring1
+ * pre-render; a production version would carve them from the context's
+ * memory. These buffers are 111.1 KB; the pre-render build then uses about
+ * 246 KB of the 272 KB module RAM. */
+#define KR55_LTI_MAX_SAMPLES 18522u
+static int16_t cymbal_lti_ting[KR55_LTI_MAX_SAMPLES];
+static int16_t cymbal_lti_bed[KR55_LTI_MAX_SAMPLES];
+static int16_t cymbal_lti_rect[KR55_LTI_MAX_SAMPLES];
+
+void kr55_cymbal_lti_fill(struct kr55_voice *voice, struct kr55_buses *buses,
+                          uint32_t sample_rate)
+{
+    struct kr55_bus_frame frame;
+    struct kr55_voice saved_voice = *voice;
+    struct kr55_buses saved_buses = *buses;
+    uint32_t n = sample_rate / 2u;
+    uint32_t f = sample_rate / 50u;    /* 20 ms wrap crossfade */
+    uint32_t total;
+    uint32_t i;
+
+    if (n > KR55_LTI_MAX_SAMPLES) {
+        n = KR55_LTI_MAX_SAMPLES;
+    }
+    if (f > n / 4u) {
+        f = n / 4u;
+    }
+    if (n + f > KR55_LTI_MAX_SAMPLES) {
+        n = KR55_LTI_MAX_SAMPLES - f;
+    }
+    if (n == 0u) {
+        n = 1u;
+        f = 0u;
+    }
+    total = n + f;
+    for (i = 0u; i < total; i++) {
+        int32_t ting_src;
+        int32_t bed;
+        int32_t rect_dc;
+
+        kr55_buses_process_mask(buses, &frame, KR55_BUS_NEED_RING1);
+        cymbal_components(voice, frame.ring1, &ting_src, &bed, &rect_dc);
+        cymbal_lti_ting[i] = (int16_t)(ting_src >> 16);
+        cymbal_lti_bed[i] = (int16_t)(bed >> 16);
+        cymbal_lti_rect[i] = (int16_t)(rect_dc >> 16);
+    }
+
+    *voice = saved_voice;
+    *buses = saved_buses;
+    voice->lti_len = n;
+    voice->lti_blend = f;
+    voice->lti_pos = 0u;
+}
+#endif
+
 void kr55_engine_cymbal_trigger(struct kr55_voice *voice)
 {
     kr55_env2_trigger(&voice->metal_fast);
@@ -449,6 +559,9 @@ void kr55_engine_cymbal_trigger(struct kr55_voice *voice)
     kr55_biquad_clear(&voice->out_lp);
     kr55_dc_block_reset(&voice->snare_dc);
     kr55_end_gate_reset(&voice->gate);
+#ifdef KRYPTON_RENDER_LTI
+    voice->lti_pos = 0u;
+#endif
 }
 
 int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
@@ -458,50 +571,60 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
     int32_t ting_src;
     int32_t ting;
     int32_t bed;
-    int32_t nonlinear;
     int32_t bedenv;
     int32_t strike_out;
     int32_t am;
     int32_t ting_out;
     int32_t gate_value;
-    int32_t rect;
     int32_t rect_dc;
     int32_t out;
 
-    /* The ting: the sheet's 4.8 kHz coupling, with the air shelf that lifts
-     * the >9 kHz tail to the recorded level. */
-    ting_src = (bus != 0) ? kr55_biquad_process(&voice->metal_hp, src) : 0;
-    {
-        int32_t air = (bus != 0)
-                      ? kr55_biquad_process(&voice->metal_body_air, ting_src)
-                      : 0;
+    /* The cymbal's filter-chain components: computed from the live Ring1
+     * sample, or read from the pre-rendered loop. */
+#ifdef KRYPTON_RENDER_LTI
+    if (bus != 0) {
+        uint32_t pos = voice->lti_pos;
+        uint32_t n = voice->lti_len;
+        uint32_t f = voice->lti_blend;
 
-        ting_src = kr55_sat_add_q31(ting_src, air);
+        if (pos < n) {
+            ting_src = (int32_t)cymbal_lti_ting[pos] * 65536;
+            bed = (int32_t)cymbal_lti_bed[pos] * 65536;
+            rect_dc = (int32_t)cymbal_lti_rect[pos] * 65536;
+            /* With no blend region the plain run wraps straight to 0. */
+            voice->lti_pos = (f == 0u && pos + 1u == n) ? 0u : pos + 1u;
+        } else {
+            /* Wrap blend: fade the recorded continuation after the loop
+             * into position `lti_blend`, then continue from `2f`. Positions
+             * below `f` are first-pass only; the blend targets `[f, 2f)`
+             * play pristine in pass 0 and crossfaded in the repeats. */
+            uint32_t b = pos - n;
+
+            ting_src = (int32_t)((cymbal_lti_ting[n + b] * (int32_t)(f - b)
+                                  + cymbal_lti_ting[f + b] * (int32_t)b)
+                                 / (int32_t)f) * 65536;
+            bed = (int32_t)((cymbal_lti_bed[n + b] * (int32_t)(f - b)
+                             + cymbal_lti_bed[f + b] * (int32_t)b)
+                            / (int32_t)f) * 65536;
+            rect_dc = (int32_t)((cymbal_lti_rect[n + b] * (int32_t)(f - b)
+                                 + cymbal_lti_rect[f + b] * (int32_t)b)
+                                / (int32_t)f) * 65536;
+            voice->lti_pos = (b + 1u == f) ? 2u * f : pos + 1u;
+        }
+    } else {
+        ting_src = 0;
+        bed = 0;
+        rect_dc = 0;
     }
-
-    /* The squared ting source carries the pair-difference family; the
-     * 5.5-7 kHz band holds the 14659-{8164,8320,8685} lines the recorded
-     * cymbal shows between the ringing 8-10 kHz primaries. */
-    if (voice->metal_diff_gain_q16 != 0) {
-        int32_t diff = kr55_sat_i64_to_i32(
-            ((int64_t)ting_src * (int64_t)ting_src) >> 31);
-
-        diff = kr55_biquad_process(&voice->metal_diff_hp, diff);
-        ting_src = kr55_sat_add_q31(ting_src, diff);
+#else
+    if (bus != 0) {
+        cymbal_components(voice, src, &ting_src, &bed, &rect_dc);
+    } else {
+        ting_src = 0;
+        bed = 0;
+        rect_dc = 0;
     }
-
-    /* The body: the band-limited copy that carries the difference-tone
-     * lines, high-passed at the bus edge and low-passed below the ting. */
-    nonlinear = 0;
-    if (voice->metal_body_nonlinear_gain_q16 != 0) {
-        int32_t square = kr55_sat_i64_to_i32(
-            ((int64_t)src * (int64_t)src) >> 31);
-        nonlinear = kr55_biquad_process(&voice->metal_body_nonlinear_hp,
-                                        square);
-    }
-    bed = (bus != 0) ? kr55_biquad_process(&voice->metal_tone, src) : 0;
-    bed = (bus != 0) ? kr55_biquad_process(&voice->metal_body_hp, bed) : 0;
-    bed = kr55_sat_add_q31(bed, nonlinear);
+#endif
 
     ting = kr55_env2_process(&voice->metal_fast);
     bedenv = kr55_env2_process(&voice->metal_slow);
@@ -522,9 +645,6 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
     /* The VCA control bleed: |Ring1| low passed at ~3 kHz, DC blocked, and
      * applied as an AM depth on the ting path. The control feedthrough puts
      * the +/-beat sidebands around the metallic lines. */
-    rect = kr55_abs_i32(src);
-    rect_dc = (bus != 0) ? kr55_biquad_process(&voice->out_lp, rect) : 0;
-    rect_dc = kr55_dc_block_process(&voice->snare_dc, rect_dc);
     am = kr55_sat_add_q30(KR55_Q30_ONE,
                           (int32_t)(((int64_t)voice->rattle_gain_q16
                                      * (int64_t)rect_dc) >> 17));

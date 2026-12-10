@@ -43,6 +43,9 @@ NO_UNWIND := $(shell $(CC) -fno-asynchronous-unwind-tables -fno-unwind-tables \
 # send reverb are both on by default. Remove KRYPTON_OUTPUT_LIMITER to build
 # the plain hard clamp; remove KRYPTON_FX_REVERB to build the plain dry
 # library (the reverb control API stays available but never renders).
+# KRYPTON_RENDER_RING1_BUS and KRYPTON_RENDER_LTI can be used to reduce CPU
+# usage on really limited systems like the FM-1's AC791N SoC by pre-computing
+# some expensive DSP operations.
 FEATURE_DEFS     := -DKRYPTON_OUTPUT_LIMITER -DKRYPTON_FX_REVERB
 BASE_CFLAGS      := $(CSTD) $(WARN) $(OPT) $(FLOAT_WARN) $(NO_UNWIND) $(INCLUDES) $(FEATURE_DEFS) $(CFLAGS) -MMD -MP
 BASE_TEST_CFLAGS := $(CSTD) $(WARN) $(OPT) $(NO_UNWIND) $(INCLUDES) $(FEATURE_DEFS) $(CFLAGS) -MMD -MP
