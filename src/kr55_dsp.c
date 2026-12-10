@@ -143,20 +143,20 @@ int32_t kr55_env2_process(struct kr55_env2 *env)
     int32_t level;
 
     /* One-pole decay toward zero: value -= value * coef. The state x rate
-     * product stays in int64_t inside kr55_mul_q30. Once the product rounds
+     * product stays in int64_t inside the non-saturating multiply. Once the product rounds
      * to zero the tail is far below audibility, so the decay snaps to zero
      * instead of stalling there; kr55_env2_idle() relies on this. */
-    dec = kr55_mul_q30(env->fast, env->fast_coef);
+    dec = kr55_mul_q30_unsat(env->fast, env->fast_coef);
     env->fast = (dec == 0) ? 0 : env->fast - dec;
-    fast_term = kr55_mul_q30(env->fast, env->fast_amp);
+    fast_term = kr55_mul_q30_unsat(env->fast, env->fast_amp);
 
     /* A zero slow amplitude is a single-stage envelope (the metallic and hat
      * VCAs): the slow state stays zero, so skip its decay and output multiply
      * entirely. */
     if (env->slow_amp != 0) {
-        dec = kr55_mul_q30(env->slow, env->slow_coef);
+        dec = kr55_mul_q30_unsat(env->slow, env->slow_coef);
         env->slow = (dec == 0) ? 0 : env->slow - dec;
-        slow_term = kr55_mul_q30(env->slow, env->slow_amp);
+        slow_term = kr55_mul_q30_unsat(env->slow, env->slow_amp);
     } else {
         slow_term = 0;
     }
@@ -164,7 +164,7 @@ int32_t kr55_env2_process(struct kr55_env2 *env)
     /* The attack ramp climbs toward unity; once the increment rounds away the
      * ramp is done and pins to exact unity so it cannot linger below. */
     if (env->attack_coef != Q30_ONE) {
-        dec = kr55_mul_q30(Q30_ONE - env->attack, env->attack_coef);
+        dec = kr55_mul_q30_unsat(Q30_ONE - env->attack, env->attack_coef);
         env->attack = (dec == 0) ? Q30_ONE
                                  : kr55_sat_add_q30(env->attack, dec);
     } else {
@@ -175,7 +175,7 @@ int32_t kr55_env2_process(struct kr55_env2 *env)
      * range. The un-ramped level is cached for the end gates. */
     level = kr55_sat_add_q30(fast_term, slow_term);
     env->level = level;
-    return kr55_mul_q30(level, env->attack);
+    return kr55_mul_q30_unsat(level, env->attack);
 }
 
 /* Pre-attack envelope level (fast + slow), the input end gates and idle logic
@@ -365,18 +365,18 @@ int32_t kr55_body_process(struct kr55_body *body)
     body->osc.phase = (body->osc.phase + inc) & KR55_PHASE_MASK;
 
     /* Advance the pitch one-pole toward the settled frequency. The product is
-     * widened inside kr55_mul_q30, and a tail that rounds to zero snaps shut
+     * widened inside the non-saturating multiply, and a tail that rounds to zero snaps shut
      * so the sweep finishes exactly. A zero rate or a settled sweep means no
      * more work. */
     if ((body->bend_len == 0u) && (body->pitch != 0) &&
         (body->pitch_coef != 0)) {
-        dec = kr55_mul_q30(body->pitch, body->pitch_coef);
+        dec = kr55_mul_q30_unsat(body->pitch, body->pitch_coef);
         body->pitch = (dec == 0) ? 0 : body->pitch - dec;
     }
 
     /* The optional strike overshoot decays on its own short time constant. */
     if ((body->overshoot != 0) && (body->overshoot_coef != 0)) {
-        dec = kr55_mul_q30(body->overshoot, body->overshoot_coef);
+        dec = kr55_mul_q30_unsat(body->overshoot, body->overshoot_coef);
         body->overshoot = (dec == 0) ? 0 : body->overshoot - dec;
     }
 
@@ -422,7 +422,7 @@ int32_t kr55_end_gate_process(struct kr55_end_gate *gate, int32_t level_q30)
 
     /* The one-pole tail stops progressing once the product rounds to zero;
      * snap to closed so the voice actually idles. */
-    dec = kr55_mul_q30(gate->value, gate->release_coef);
+    dec = kr55_mul_q30_unsat(gate->value, gate->release_coef);
     gate->value = (dec == 0) ? 0 : gate->value - dec;
     if (gate->value == 0) {
         gate->idle = 1;

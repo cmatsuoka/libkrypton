@@ -191,6 +191,14 @@ static inline int32_t kr55_mul_q30(int32_t a_q30, int32_t b_q30)
     return kr55_sat_i64_to_i32(((int64_t)a_q30 * (int64_t)b_q30) >> 30);
 }
 
+/* Q30 x Q30 -> Q30 without the 64->32 clamp. Use only where both operands are
+ * bounded so the product cannot leave int32_t (e.g. two Q30 states or a Q30
+ * state times a Q30 coefficient). */
+static inline int32_t kr55_mul_q30_unsat(int32_t a_q30, int32_t b_q30)
+{
+    return (int32_t)(((int64_t)a_q30 * (int64_t)b_q30) >> 30);
+}
+
 /* Saturating add of two Q30 values. */
 static inline int32_t kr55_sat_add_q30(int32_t a, int32_t b)
 {
