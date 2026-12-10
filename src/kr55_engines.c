@@ -445,9 +445,7 @@ void kr55_engine_cymbal_trigger(struct kr55_voice *voice)
     kr55_biquad_clear(&voice->metal_body_hp);
     kr55_biquad_clear(&voice->metal_body_air);
     kr55_biquad_clear(&voice->metal_body_nonlinear_hp);
-    kr55_biquad_clear(&voice->metal_body_nonlinear_lp);
     kr55_biquad_clear(&voice->metal_diff_hp);
-    kr55_biquad_clear(&voice->metal_diff_lp);
     kr55_biquad_clear(&voice->out_lp);
     kr55_dc_block_reset(&voice->snare_dc);
     kr55_end_gate_reset(&voice->gate);
@@ -491,7 +489,6 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
             ((int64_t)ting_src * (int64_t)ting_src) >> 31);
 
         diff = kr55_biquad_process(&voice->metal_diff_hp, diff);
-        diff = kr55_biquad_process(&voice->metal_diff_lp, diff);
         ting_src = kr55_sat_add_q31(ting_src,
             kr55_sat_i64_to_i32(kr55_mul_q31_gain(diff,
                 voice->metal_diff_gain_q16)));
@@ -506,8 +503,6 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
         nonlinear = kr55_sat_i64_to_i32(kr55_mul_q31_gain(
             square, voice->metal_body_nonlinear_gain_q16));
         nonlinear = kr55_biquad_process(&voice->metal_body_nonlinear_hp,
-                                        nonlinear);
-        nonlinear = kr55_biquad_process(&voice->metal_body_nonlinear_lp,
                                         nonlinear);
     }
     bed = (bus != 0) ? kr55_biquad_process(&voice->metal_tone, src) : 0;

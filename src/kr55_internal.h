@@ -489,10 +489,8 @@ struct kr55_voice {
     int32_t metal_body_air_gain_q16;
     int32_t metal_body_nonlinear_gain_q16;
     struct kr55_biquad metal_body_nonlinear_hp;
-    struct kr55_biquad metal_body_nonlinear_lp;
     int32_t metal_diff_gain_q16;
     struct kr55_biquad metal_diff_hp;
-    struct kr55_biquad metal_diff_lp;
     /* The wash bypasses the metallic end gate to keep its long tail, so it
      * needs its own gate: the recorded one-shot's wash fades out at its end. */
     struct kr55_end_gate wash_gate;

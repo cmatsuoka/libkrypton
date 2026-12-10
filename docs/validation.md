@@ -71,12 +71,11 @@ Ranked by the two distance metrics below, the closest matches are the claves
 (L1 0.004, envelope 0.86 dB), the high conga (0.009, 1.12 dB), the bass drum
 (0.070, 1.58 dB) and the low conga against its second-reference capture
 (0.071, 0.89 dB), with the cowbell (0.082, 3.05 dB) and the bass tom against
-its second-reference capture (0.088, 2.31 dB) close behind. The rimshot
-follows (0.130, 1.45 dB): the clamped-ring model removes the old trigger click
-but leaves a little more 200–800 Hz energy than the capture. The cymbal comes
-next (0.214, 2.94 dB): its three-path model adds the squared-ting and
-squared-source bands, which leave the render about 8 points high in 3–8 kHz
-relative to the capture. Then the closed hat 0.278, the open hat 0.297 and the
+its second-reference capture (0.088, 2.31 dB) close behind. The cymbal follows
+(0.120, 2.89 dB): its squared-source bands now match the capture's 3–8 kHz
+and air balance. The rimshot is next (0.130, 1.45 dB): the clamped-ring model
+removes the old trigger click but leaves a little more 200–800 Hz energy than
+the capture. Then the closed hat 0.278, the open hat 0.297 and the
 snare at 0.302, most of which is the capture's low-frequency pedestal rather
 than wrong noise color. The tom-tom is the clear outlier (0.768 against its
 Electric Druid capture, and 0.548 but a 9.31 dB envelope distance against the
@@ -91,7 +90,7 @@ not reproduced.
 | Cowbell | 3721 / 3684 (centroid) | 82 / 81 | 150 / 137 | 202 / 215 | 3.05 | 0.082 |
 | Rimshot | 553 / 520 (centroid) | 12 / 12 | 20 / 20 | 33 / 34 | 1.45 | 0.130 |
 | Claves | 2484 / 2456 (centroid) | 8 / 8 | 10 / 11 | 17 / 16 | 0.86 | 0.004 |
-| Cymbal | — | 150 / 161 | 451 / 508 | 1057 / 1083 | 2.94 | 0.214 |
+| Cymbal | — | 150 / 175 | 451 / 508 | 1057 / 1083 | 2.89 | 0.120 |
 | Closed hat | — | 60 / 61 | 92 / 85 | 107 / 99 | 1.27 | 0.278 |
 | Open hat | — | 225 / 239 | 275 / 277 | 303 / 321 | 1.19 | 0.297 |
 | Tom-tom | 592 / 494 (centroid) | 44 / 117 | 351 / 299 | 710 / 726 | 3.27 | 0.768 |
@@ -237,11 +236,10 @@ capture artifact rather than instrument content (see the snare in
   the short-voice window resolution.
 - **Cymbal**: the six-frequency metallic grid
   (8164/8320/8685/9576/11834/14659 Hz) and the 17485 Hz sum are intact. The
-  1/3-octave L1 is 0.214; the octave bands are 0.0/0.0/0.5/12.4/87.0 % against
-  the capture's 0.0/0.0/0.1/4.3/95.5 %, so the added squared-ting and
-  squared-source body bands leave the render about 8 points high in the 3–8 kHz
-  band and correspondingly low in the air band. T20/T40/end are
-  161/508/1083 ms against 150/451/1057 ms; the audible end is about 26 ms
+  1/3-octave L1 is 0.120; the octave bands are 0.0/0.0/0.1/4.3/95.6 % against
+  the capture's 0.0/0.0/0.1/4.3/95.5 %, so the squared-source bands now match
+  the capture's 3–8 kHz and air balance. T20/T40/end are
+  175/508/1083 ms against 150/451/1057 ms; the audible end is about 26 ms
   longer.
 - **Closed hat**: the grid and the high flatness match the capture closely.
   Octave bands are 0.0/0.0/0.1/5.5/94.4 % against 0.0/0.0/0.1/5.2/94.7 %.

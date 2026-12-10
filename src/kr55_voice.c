@@ -407,6 +407,39 @@ static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
     }
 };
 
+/* Peak gains of the former high-pass/low-pass cascades that the cymbal's
+ * squared-source bands used to run through. The replacement band-pass is
+ * scaled to the same peak so the band weights stay calibrated. */
+#define CYMBAL_BODY_BP_PEAK_Q16 47250
+#define CYMBAL_DIFF_BP_PEAK_Q16 40530
+
+/* A cymbal difference-tone band used to be a high-pass followed by a low-pass.
+ * One band-pass centred on the midpoint of the two corners replaces the pair.
+ * It is normalised to unity peak, then to the former cascade's peak gain, so
+ * the post-filter band weights keep their meaning. */
+static void cymbal_bandpass(struct kr55_biquad *filter,
+                            uint32_t lo_hz, uint32_t hi_hz,
+                            int32_t peak_q16, uint32_t sample_rate)
+{
+    uint32_t f0;
+    uint32_t bw;
+    uint32_t q88;
+
+    if ((lo_hz == 0u) || (hi_hz <= lo_hz)) {
+        return;
+    }
+    f0 = (lo_hz + hi_hz) / 2u;
+    bw = hi_hz - lo_hz;
+    q88 = (uint32_t)(((uint64_t)f0 * 256u) / (uint64_t)bw);
+    if (q88 == 0u) {
+        q88 = 1u;
+    }
+    kr55_biquad_set_bandpass(filter, f0, q88, sample_rate);
+    kr55_biquad_scale(filter, (int32_t)(((uint64_t)KR55_Q16_ONE * 256u) /
+                                        (uint64_t)q88));
+    kr55_biquad_scale(filter, peak_q16);
+}
+
 void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
                       uint32_t sample_rate)
 {
@@ -512,22 +545,15 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
             kr55_one_pole_coef_us(config->metal_body_hp_us, sample_rate);
         voice->metal_body_air_gain_q16 = config->metal_body_air_gain_q16;
         voice->metal_diff_gain_q16 = config->metal_diff_gain_q16;
-        if (config->metal_diff_hp_hz != 0u) {
-            kr55_biquad_set_highpass(&voice->metal_diff_hp,
-                                     config->metal_diff_hp_hz, sample_rate);
-        }
-        if (config->metal_diff_lp_hz != 0u) {
-            kr55_biquad_set_lowpass(&voice->metal_diff_lp,
-                                    config->metal_diff_lp_hz, sample_rate);
-        }
+        cymbal_bandpass(&voice->metal_diff_hp,
+                        config->metal_diff_hp_hz, config->metal_diff_lp_hz,
+                        CYMBAL_DIFF_BP_PEAK_Q16, sample_rate);
         voice->metal_body_nonlinear_gain_q16 =
             config->metal_body_nonlinear_gain_q16;
-        kr55_biquad_set_highpass(&voice->metal_body_nonlinear_hp,
-                                 config->metal_body_nonlinear_hp_hz,
-                                 sample_rate);
-        kr55_biquad_set_lowpass(&voice->metal_body_nonlinear_lp,
-                                config->metal_body_nonlinear_lp_hz,
-                                sample_rate);
+        cymbal_bandpass(&voice->metal_body_nonlinear_hp,
+                        config->metal_body_nonlinear_hp_hz,
+                        config->metal_body_nonlinear_lp_hz,
+                        CYMBAL_BODY_BP_PEAK_Q16, sample_rate);
         kr55_biquad_set_lowpass(&voice->out_lp, config->out_lp_hz,
                                 sample_rate);
         kr55_dc_block_init(&voice->snare_dc, 20u, sample_rate);

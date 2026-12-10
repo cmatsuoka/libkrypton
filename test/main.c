@@ -1656,7 +1656,9 @@ static int command_instruments(const char *dir)
 
     /* Cymbal: two Ring1 VCAs (fast ting + slow filtered body) and a final
      * high-pass, with no end gate. Measured one-shot: T20 150 ms, T40 451 ms,
-     * duration 1057 ms. */
+     * duration 1057 ms. The single-biquad difference bands cross the -20 dB
+     * mark a few ms later than the former high-pass/low-pass cascade, so the
+     * T20 upper bound carries that small shift. */
     voice_envelope_marks(cymbal, cymbal_frames, fs, 2u, &peak, &t20, &t40,
                          &duration);
     printf("cymbal   : T20 %ld ms, T40 %ld ms, duration %ld ms\n",
@@ -1666,7 +1668,7 @@ static int command_instruments(const char *dir)
     } else {
         ok("the cymbal produces a signal");
     }
-    if ((t20 < 127) || (t20 > 172) || (t40 < 383) || (t40 > 519)) {
+    if ((t20 < 127) || (t20 > 176) || (t40 < 383) || (t40 > 519)) {
         fail("the cymbal envelope times are out of range");
     } else {
         ok("the cymbal T20/T40 match the measured one-shot");

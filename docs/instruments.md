@@ -242,7 +242,7 @@ pulse that the non-inverting op-amp feeds through to the output:
              ┌───────────────┐   ┌──────────┐   ┌──────────┐
  trigger ───>│ body 59→54 Hz │──>│ saturate │──>│ DC block │──┐
         │    └───────────────┘   └──────────┘   └──────────┘  │
-        │    ┌───────────────────────────┐                    (+)
+        │    ┌───────────────────────────┐                   (+)
         └───>│ pulse 0.4 ms rise, 1.4 ms │────────────────────┘──> voice
              └───────────────────────────┘
 ```
@@ -533,7 +533,8 @@ family:
                                                                                  voice
     (×AM) control: |Ring1| ──> LP 3 kHz ──> DC block 20 Hz; ting depth 0.28
     * the ting path adds +15 % of a 9 kHz high-pass and +11 % of the squared
-      ting in 5.5-7 kHz; the body adds +25 % of src² in 2.8-4.5 kHz
+      ting band-passed at 5.5-7 kHz; the body adds +25 % of src² band-passed
+      at 2.8-4.5 kHz
 ```
 
 | Parameter | Value | Meaning |
@@ -551,7 +552,7 @@ family:
 | body decay | 450 ms fit (~180 ms) | body VCA |
 | body attack | 160 ms | the difference-tone family's slow rise |
 | body band | LP 3.6 kHz, HP 150 Hz | body VCA band |
-| body nonlinear | src² × 0.25, HP 2.8 kHz / LP 4.5 kHz | cascode-style body lines |
+| body nonlinear | src² × 0.25, BP 2.8–4.5 kHz | cascode-style body lines |
 | body weight | 0.113 (Q16) | body VCA gain |
 | ting AM control | abs(Ring1), LP 3 kHz, DC 20 Hz | VCA feedthrough, 0.28 depth (the `rattle_gain` slot) |
 | gate threshold / release | 4.5 % / 2.0 s fit (~0.8 s) | bounds and fades the metallic tail |
@@ -561,6 +562,12 @@ family:
 At setup the 2.0 trim and the -3 dB placement fold into the path gains, so the
 ting stages run at 0.991/0.227, the strike at 0.566 and the body at 0.227; no
 per-sample gain stage is added.
+
+Each squared-source difference band is a single band-pass biquad centred on the
+midpoint of its two corner frequencies, with Q set to the centre over the
+bandwidth. It is normalised to the peak gain of the former high-pass/low-pass
+cascade so the band weights above keep their calibrated meaning. This replaces
+the cascade in each band.
 
 The attack transient is the reference's shape: the ting and the strike both
 peak inside the first 5 ms, so every band starts at its maximum and decays.
@@ -577,10 +584,10 @@ sidebands around the metallic lines. The strike and body paths are not
 modulated by it in this model; their difference-tone content comes from the
 squared-ring bands instead.
 
-The render measures T20/T40/duration 171/508/1085 ms against the same-method
+The render measures T20/T40/duration 175/508/1083 ms against the same-method
 reference 150/451/1057 ms, and it carries the
 8164/8320/8685/9576/11834/14659 Hz grid. The octave bands are
-0.0/0.0/0.1/4.7/95.2 % against the reference's 0.0/0.0/0.1/4.3/95.5 %, within
+0.0/0.0/0.1/4.3/95.6 % against the reference's 0.0/0.0/0.1/4.3/95.5 %, within
 half a point on the 3–8 kHz and air bands.
 
 ## Hi-hat engines
