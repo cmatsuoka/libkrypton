@@ -380,6 +380,71 @@ static void noise_sample(struct kr55_buses *buses, struct kr55_bus_frame *frame,
     frame->noise = buses->noise_y2;
 }
 
+#ifdef KRYPTON_RENDER_RING1_BUS
+/* One second of the finished Ring1 bus (oscillator mix, intermodulation and
+ * output high-pass) plus a short tail used for a loop crossfade. The buffer
+ * is file-scope to keep it out of the per-context arena for the experiment; a
+ * production version would carve it from the context's memory. It is filled
+ * once from kr55_buses_init(). */
+#define KR55_RENDER_RING1_MAX 51200u
+static int16_t ring1_prerender[KR55_RENDER_RING1_MAX];
+
+static void ring1_prerender_fill(struct kr55_buses *buses, uint32_t sample_rate)
+{
+    struct kr55_bus_frame frame;
+    uint32_t n = sample_rate;          /* one second */
+    uint32_t f = sample_rate / 20u;    /* 50 ms loop crossfade */
+    uint32_t warm = sample_rate / 4u;  /* let the filters settle */
+    uint32_t total;
+    uint32_t i;
+    uint32_t state = buses->noise_state;
+    int32_t y1 = buses->noise_y1;
+    int32_t y2 = buses->noise_y2;
+
+    if (n > KR55_RENDER_RING1_MAX) {
+        n = KR55_RENDER_RING1_MAX;
+    }
+    if (f > n / 4u) {
+        f = n / 4u;
+    }
+    if (n + f > KR55_RENDER_RING1_MAX) {
+        n = KR55_RENDER_RING1_MAX - f;
+    }
+    total = n + f;
+
+    for (i = 0u; i < warm + total; i++) {
+        int32_t value;
+
+        noise_sample(buses, &frame, 0);
+        value = kr55_biquad_process(&buses->ring1_hp,
+                                    ring1_sample(buses, frame.noise_raw));
+        if (i >= warm) {
+            ring1_prerender[i - warm] = (int16_t)(value >> 16);
+        }
+    }
+
+    /* Blend the continuation after the end into the head, so sample n-1
+     * flows into sample 0 instead of jumping. */
+    for (i = 0u; i < f; i++) {
+        int32_t tail = ring1_prerender[n + i];
+        int32_t head = ring1_prerender[i];
+
+        ring1_prerender[i] =
+            (int16_t)((tail * (int32_t)(f - i) + head * (int32_t)i)
+                      / (int32_t)f);
+    }
+
+    buses->ring1_prerender_len = n;
+    buses->ring1_prerender_pos = 0u;
+
+    /* The fill consumed noise words and filter state; restore the live
+     * generators so the non-ring buses stay identical to the normal path. */
+    buses->noise_state = state;
+    buses->noise_y1 = y1;
+    buses->noise_y2 = y2;
+}
+#endif
+
 static uint32_t duty_from_percent(uint32_t percent)
 {
     return (uint32_t)(((uint64_t)percent * (uint64_t)PHASE_FULL) / 100u);
@@ -433,6 +498,10 @@ void kr55_buses_init(struct kr55_buses *buses, uint32_t sample_rate)
     buses->noise_state = 0x9E3779B9u;
     buses->noise_y1 = 0;
     buses->noise_y2 = 0;
+
+#ifdef KRYPTON_RENDER_RING1_BUS
+    ring1_prerender_fill(buses, sample_rate);
+#endif
 }
 
 void kr55_buses_process_mask(struct kr55_buses *buses,
@@ -442,11 +511,19 @@ void kr55_buses_process_mask(struct kr55_buses *buses,
     int need_ring1 = (need & KR55_BUS_NEED_RING1) != 0u;
     int need_ring2 = (need & KR55_BUS_NEED_RING2) != 0u;
     int need_filtered = (need & KR55_BUS_NEED_NOISE) != 0u;
-
+#ifdef KRYPTON_RENDER_RING1_BUS
+    /* Ring1 is read from its pre-rendered buffer, so the live generator is
+     * only needed when another consumer asks for noise. */
+    int need_noise = need_filtered ||
+        ((need & KR55_BUS_NEED_NOISE_RAW) != 0u);
+#else
     /* Ring1 switches the white source into its 4070 network and the red noise
      * is derived from the same word, so the generator must run for either. */
-    if (need_ring1 || need_filtered ||
-        ((need & KR55_BUS_NEED_NOISE_RAW) != 0u)) {
+    int need_noise = need_ring1 || need_filtered ||
+        ((need & KR55_BUS_NEED_NOISE_RAW) != 0u);
+#endif
+
+    if (need_noise) {
         noise_sample(buses, frame, need_filtered);
     } else {
         frame->noise_raw = 0;
@@ -454,9 +531,18 @@ void kr55_buses_process_mask(struct kr55_buses *buses,
     }
 
     if (need_ring1) {
+#ifdef KRYPTON_RENDER_RING1_BUS
+        frame->ring1 =
+            (int32_t)ring1_prerender[buses->ring1_prerender_pos] * 65536;
+        buses->ring1_prerender_pos++;
+        if (buses->ring1_prerender_pos >= buses->ring1_prerender_len) {
+            buses->ring1_prerender_pos = 0u;
+        }
+#else
         frame->ring1 = kr55_biquad_process(&buses->ring1_hp,
                                            ring1_sample(buses,
                                                         frame->noise_raw));
+#endif
     } else {
         frame->ring1 = 0;
     }

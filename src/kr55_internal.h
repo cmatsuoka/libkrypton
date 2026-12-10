@@ -358,6 +358,12 @@ struct kr55_buses {
      * a one-pole run at the 2x subsample rate, Q30 coefficient and state. */
     int32_t ring1_pair3_lp_k;
     int32_t ring1_pair3_lp;
+#ifdef KRYPTON_RENDER_RING1_BUS
+    /* Loop position and length of the pre-rendered Ring1 bus. The samples
+     * themselves are a file-scope buffer in kr55_buses.c. */
+    uint32_t ring1_prerender_pos;
+    uint32_t ring1_prerender_len;
+#endif
 };
 
 /* Which shared buses a render must generate. krypton_process derives this
