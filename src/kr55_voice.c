@@ -582,6 +582,11 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
                 kr55_mul_q16(voice->metal_strike_gain_q16, voice->trim_q16);
             voice->trim_q16 = KR55_Q16_ONE;
         }
+        kr55_biquad_scale(&voice->metal_body_hp, voice->metal_slow_gain_q16);
+        kr55_biquad_scale(&voice->metal_body_nonlinear_hp,
+                          voice->metal_slow_gain_q16);
+        kr55_biquad_scale(&voice->metal_strike_lp,
+                          voice->metal_strike_gain_q16);
         break;
 
     case KR55_ENGINE_CLOSED_HAT:

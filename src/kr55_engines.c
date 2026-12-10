@@ -517,8 +517,6 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
                      ? kr55_biquad_process(&voice->metal_strike_lp, src) : 0;
         strike_out = kr55_mul_q30_q31(
             kr55_env2_process(&voice->metal_strike), strike_out);
-        strike_out = kr55_sat_i64_to_i32(kr55_mul_q31_gain(
-            strike_out, voice->metal_strike_gain_q16));
     }
 
     /* The VCA control bleed: |Ring1| low passed at ~3 kHz, DC blocked, and
@@ -540,9 +538,7 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
     out = kr55_sat_add_q31(
         kr55_mul_q30_q31(gate_value, ting_out),
         kr55_mul_q30_q31(gate_value,
-            kr55_sat_i64_to_i32(kr55_mul_q31_gain(
-                kr55_mul_q30_q31(bedenv, bed),
-                voice->metal_slow_gain_q16))));
+            kr55_mul_q30_q31(bedenv, bed)));
     out = kr55_sat_add_q31(out,
                            kr55_mul_q30_q31(gate_value, strike_out));
 
