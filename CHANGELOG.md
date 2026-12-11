@@ -19,6 +19,8 @@ Additional sound generation optimization.
   state, so voices clear `active` earlier — still only after their end
   gates have closed.
 - A two-stage envelope's per-sample path avoids the saturating level add.
+- The claves rings its fixed 2450 Hz body directly, skipping the generic
+  body's pitch and mode branches its table entry never uses.
 
 ## 0.3.0 (2026-12-10)
 

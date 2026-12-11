@@ -419,14 +419,21 @@ void kr55_engine_claves_trigger(struct kr55_voice *voice)
 
 int32_t kr55_engine_claves_process(struct kr55_voice *voice)
 {
-    int32_t body = kr55_body_process(&voice->body);
-    int32_t out = clip_shaped_body(voice, body);
-    int32_t gate = kr55_end_gate_process(&voice->gate,
-                                         kr55_env2_level(&voice->body.env));
+    struct kr55_body *body = &voice->body;
+    /* The claves is a fixed 2450 Hz tone: no sweep, bend, sub-octave or
+     * second mode, so skip the generic body's pitch and mode branches. */
+    int32_t sine = kr55_q15_to_q31(kr55_sine_interp(body->osc.phase));
+    int32_t env = kr55_env2_process(&body->env);
+    int32_t out;
+    int32_t gate;
 
+    body->osc.phase = (body->osc.phase + body->inc_end) & KR55_PHASE_MASK;
+
+    out = clip_shaped_body(voice, kr55_mul_q30_q31(env, sine));
+    gate = kr55_end_gate_process(&voice->gate, kr55_env2_level(&body->env));
     out = kr55_mul_q30_q31(gate, out);
 
-    if (kr55_body_idle(&voice->body) && (voice->gate.idle != 0)) {
+    if (kr55_body_idle(body) && (voice->gate.idle != 0)) {
         voice->active = 0;
     }
 
