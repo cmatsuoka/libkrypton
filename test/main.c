@@ -712,9 +712,10 @@ static int command_gate(void)
         ok("the end gate opens and holds above its threshold");
     }
 
-    /* Release to zero: it must reach silence and idle within a bounded time. */
+    /* Release with a level above the audibility floor: it must reach silence
+     * and idle within a bounded time. */
     for (n = 0; n < limit; n++) {
-        level = kr55_end_gate_process(&gate, 0);
+        level = kr55_end_gate_process(&gate, threshold / 4);
         if (level == 0) {
             n_close = n;
             break;
@@ -740,6 +741,18 @@ static int command_gate(void)
             printf("ok  : the end gate closes and idles after %ld samples\n",
                    n_close);
         }
+    }
+
+    /* Re-open, then drop below the audibility floor: the gate snaps shut
+     * instead of running the release over an inaudible tail. */
+    for (n = 0; n < 10; n++) {
+        (void)kr55_end_gate_process(&gate, threshold * 2);
+    }
+    level = kr55_end_gate_process(&gate, KR55_Q30_ONE / 2000);
+    if ((level != 0) || (gate.idle == 0)) {
+        fail("the end gate did not snap shut below the audibility floor");
+    } else {
+        ok("the end gate snaps shut below the audibility floor");
     }
 
     return failures == 0 ? 0 : 1;

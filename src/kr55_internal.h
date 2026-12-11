@@ -257,6 +257,7 @@ struct kr55_end_gate {
     int32_t release_coef;   /* Q30 */
     int32_t value;          /* Q30 gain, 1.0 == open */
     uint8_t idle;
+    uint8_t opened;         /* the gate has opened since the last reset */
 };
 
 void kr55_end_gate_init(struct kr55_end_gate *gate, int32_t threshold_q30,

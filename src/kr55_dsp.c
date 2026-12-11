@@ -444,7 +444,11 @@ uint8_t kr55_body_idle(const struct kr55_body *body)
 }
 
 /* End gate: open to unity while the input level is above the threshold, then
- * close through the release one-pole and idle the voice. */
+ * close through the release one-pole and idle the voice. Once the level is
+ * below the audibility floor the gate snaps closed: the remaining envelope
+ * tail is too quiet to hear, so the voice should stop rendering it. */
+#define KR55_END_GATE_FLOOR_Q30 (Q30_ONE / 1000)   /* -60 dB */
+
 void kr55_end_gate_init(struct kr55_end_gate *gate, int32_t threshold_q30,
                         uint32_t release_us, uint32_t sample_rate)
 {
@@ -452,12 +456,14 @@ void kr55_end_gate_init(struct kr55_end_gate *gate, int32_t threshold_q30,
     gate->release_coef = kr55_env_coef_us(release_us, sample_rate);
     gate->value = 0;
     gate->idle = 1;
+    gate->opened = 0;
 }
 
 void kr55_end_gate_reset(struct kr55_end_gate *gate)
 {
     gate->value = 0;
     gate->idle = 1;
+    gate->opened = 0;
 }
 
 int32_t kr55_end_gate_process(struct kr55_end_gate *gate, int32_t level_q30)
@@ -465,10 +471,18 @@ int32_t kr55_end_gate_process(struct kr55_end_gate *gate, int32_t level_q30)
     int32_t dec;
     int32_t level = kr55_abs_i32(level_q30);
 
-    if (level >= gate->threshold_q30) {
+    if ((level >= gate->threshold_q30) &&
+        (level >= KR55_END_GATE_FLOOR_Q30)) {
         gate->value = Q30_ONE;
         gate->idle = 0;
+        gate->opened = 1;
         return gate->value;
+    }
+
+    if (gate->opened && (level < KR55_END_GATE_FLOOR_Q30)) {
+        gate->value = 0;
+        gate->idle = 1;
+        return 0;
     }
 
     if (gate->idle) {

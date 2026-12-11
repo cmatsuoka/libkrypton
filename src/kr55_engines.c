@@ -353,11 +353,12 @@ int32_t kr55_engine_tom_process(struct kr55_voice *voice,
     gate = kr55_end_gate_process(&voice->gate, level);
     out = kr55_mul_q30_q31(gate, out);
 
-    if (kr55_body_idle(&voice->body) &&
-        upper_idle &&
-        ((voice->rattle_gain_q16 == 0) ||
-         kr55_env2_idle(&voice->noise_env)) &&
-        (voice->gate.idle != 0)) {
+    if (((voice->gate.opened != 0u) && (voice->gate.idle != 0u)) ||
+        (kr55_body_idle(&voice->body) &&
+         upper_idle &&
+         ((voice->rattle_gain_q16 == 0) ||
+          kr55_env2_idle(&voice->noise_env)) &&
+         (voice->gate.idle != 0))) {
         voice->active = 0;
     }
 
@@ -713,10 +714,11 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
     out = kr55_sat_add_q31(out,
                            kr55_mul_q30_q31(gate_value, strike_out));
 
-    if (kr55_env2_idle(&voice->metal_fast)
-        && kr55_env2_idle(&voice->metal_slow)
-        && kr55_env2_idle(&voice->metal_strike)
-        && (voice->gate.idle != 0)) {
+    if (((voice->gate.opened != 0u) && (voice->gate.idle != 0u)) ||
+        (kr55_env2_idle(&voice->metal_fast)
+         && kr55_env2_idle(&voice->metal_slow)
+         && kr55_env2_idle(&voice->metal_strike)
+         && (voice->gate.idle != 0))) {
         voice->active = 0;
     }
 
