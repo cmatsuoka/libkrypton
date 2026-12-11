@@ -320,7 +320,7 @@ static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
         .trim_q16 = Q16_PERCENT(350),
         .shaper_drive_q16 = Q16_PERCENT(100),
         .shaper_scale_q16 = Q16_PERCENT(3),
-        .sub_gain_q16 = Q16_PERCENT(1),
+        .sub_gain_q16 = 0,
         .sub_ratio_q16 = (int32_t)(((int64_t)50 * KR55_Q16_ONE) / 100),
         .pitch_bend_us = 150000u
     },
