@@ -242,8 +242,8 @@ pulse that the non-inverting op-amp feeds through to the output:
              ┌───────────────┐   ┌──────────┐   ┌──────────┐
  trigger ───>│ body 59→54 Hz │──>│ saturate │──>│ DC block │──┐
         │    └───────────────┘   └──────────┘   └──────────┘  │
-        │    ┌───────────────────────────┐                   (+)
-        └───>│ pulse 0.4 ms rise, 1.4 ms │────────────────────┘──> voice
+        │    ┌───────────────────────────┐                    ▼
+        └───>│ pulse 0.4 ms rise, 1.4 ms │───────────────────(+)──> voice
              └───────────────────────────┘
 ```
 
@@ -290,7 +290,7 @@ shaper, output roll-off and end gate:
                ┌──────────────────┐
   trigger ────>│ body 248→237 Hz  │──> (× body gain) ──────────┐
                └──────────────────┘                            │
-                ┌───────────┐                                  │
+                ┌───────────┐                                  ▼
                 │ noise_raw │──> HP 600 Hz ──> (× rattle env)─(+)
                 └───────────┘                                  │
                                                                │
@@ -670,10 +670,10 @@ diode clamp through a current-limiting resistor and the `C80`/`R137` output
 coupling:
 
 ```text
-                   ┌────────────────────┐   ┌──────────────┐   ┌────────────┐
-  trigger ────────>│ bridged-T ~495 Hz  │──>│ diode clamp  │──>│ C80/R137 HP│──> voice
-                   │ Q ~ 5, ~3.2 ms ring│   │(R136 current)│   │  ~1.6 kHz  │
-                   └────────────────────┘   └──────────────┘   └────────────┘
+               ┌────────────────────┐   ┌──────────────┐   ┌────────────┐
+  trigger ────>│ bridged-T ~495 Hz  │──>│ diode clamp  │──>│ C80/R137 HP│──> voice
+               │ Q ~ 5, ~3.2 ms ring│   │(R136 current)│   │  ~1.6 kHz  │
+               └────────────────────┘   └──────────────┘   └────────────┘
 ```
 
 | Parameter | Value | Meaning |
