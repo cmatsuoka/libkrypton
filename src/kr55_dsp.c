@@ -801,3 +801,67 @@ int32_t kr55_dc_block_process(struct kr55_dc_block *dc, int32_t sample_q31)
     dc->state = kr55_sat_i64_to_i32((int64_t)dc->state + step);
     return kr55_sat_i64_to_i32(diff - step);
 }
+
+/* One-pole low-pass coefficient in Q30 for a corner at cutoff_hz:
+ * a = 1 - exp(-x), x = 2*pi*cutoff/sample_rate, computed by repeated
+ * squaring. The corner is clamped to a quarter of the sample rate so
+ * x/256 is under 0.0062 and the short series for exp(-x/256) is accurate to
+ * better than a part per million; eight squarings then bring it back to
+ * exp(-x) without the intermediate powers overflowing. Setup only: no exp()
+ * and no libm in the library. */
+static int32_t one_pole_lp_coef_q30(uint32_t cutoff_hz, uint32_t sample_rate)
+{
+    const int64_t two_pi_q30 = 6746518852LL; /* round(2*pi * 2^30) */
+    uint32_t limit = sample_rate / 4u;
+    int64_t x;
+    int64_t r;
+    int64_t r2;
+    int64_t r3;
+    int64_t e;
+    unsigned int i;
+
+    if (cutoff_hz > limit) {
+        cutoff_hz = limit;
+    }
+    x = (two_pi_q30 * (int64_t)cutoff_hz) / (int64_t)sample_rate;
+
+    /* exp(-x/256) for a small argument: 1 - r + r^2/2 - r^3/6 + r^4/24. */
+    r = x >> 8;
+    r2 = (r * r) >> 30;
+    r3 = (r2 * r) >> 30;
+    e = (int64_t)Q30_ONE - r + r2 / 2 - r3 / 6 + (((r3 * r) >> 30) / 24);
+
+    for (i = 0; i < 8u; i++) {
+        e = (e * e) >> 30;
+    }
+
+    return (int32_t)((int64_t)Q30_ONE - e);
+}
+
+void kr55_one_pole_init(struct kr55_one_pole *lp, uint32_t cutoff_hz,
+                        uint32_t sample_rate)
+{
+    lp->coef = one_pole_lp_coef_q30(cutoff_hz, sample_rate);
+    lp->state = 0;
+}
+
+void kr55_one_pole_reset(struct kr55_one_pole *lp)
+{
+    lp->state = 0;
+}
+
+int32_t kr55_one_pole_process(struct kr55_one_pole *lp, int32_t sample_q31)
+{
+    int64_t diff = (int64_t)sample_q31 - (int64_t)lp->state;
+    int64_t step = (diff * (int64_t)lp->coef) >> 30;
+
+    if (step == 0) {
+        /* The remaining difference rounds away: take the input so the state
+         * cannot stick just below it. */
+        lp->state = sample_q31;
+        return lp->state;
+    }
+
+    lp->state = kr55_sat_i64_to_i32((int64_t)lp->state + step);
+    return lp->state;
+}

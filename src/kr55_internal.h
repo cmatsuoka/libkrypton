@@ -422,6 +422,20 @@ void kr55_dc_block_init(struct kr55_dc_block *dc, uint32_t cutoff_hz,
 void kr55_dc_block_reset(struct kr55_dc_block *dc);
 int32_t kr55_dc_block_process(struct kr55_dc_block *dc, int32_t sample_q31);
 
+/* One-pole low-pass: y[n] = y[n-1] + a * (x[n] - y[n-1]) with
+ * a = 1 - exp(-2*pi*cutoff/sample_rate) in Q30. A cheap bound on a bright
+ * broadband source where a biquad would cost more than the roll-off is worth.
+ * New in this project. */
+struct kr55_one_pole {
+    int32_t coef;           /* Q30 one-pole coefficient */
+    int32_t state;          /* Q31 output state */
+};
+
+void kr55_one_pole_init(struct kr55_one_pole *lp, uint32_t cutoff_hz,
+                        uint32_t sample_rate);
+void kr55_one_pole_reset(struct kr55_one_pole *lp);
+int32_t kr55_one_pole_process(struct kr55_one_pole *lp, int32_t sample_q31);
+
 /* The engine an instrument uses. All twelve voices are wired: the bass drum,
  * snare, cymbal, both hats, both congas, both toms, the cowbell, the rimshot
  * and the claves. KR55_ENGINE_NONE remains for an out-of-range instrument. */
@@ -517,10 +531,11 @@ struct kr55_voice {
     int32_t metal_attack_coef_q30;
     uint8_t metal_decay_started;
 
-    /* Snare asymmetric saturator bias removal and end fade. The conga
-     * reuses noise_env/out_lp/rattle_gain for its low-passed noise attack,
-     * so the snare-only fields stay idle for the other engine. */
+    /* Snare asymmetric saturator bias removal, output roll-off and end fade.
+     * The conga reuses noise_env/out_lp/rattle_gain for its low-passed noise
+     * attack, so the snare-only fields stay idle for the other engine. */
     struct kr55_dc_block snare_dc;
+    struct kr55_one_pole snare_lp;
     struct kr55_biquad out_lp;
     struct kr55_end_gate gate;
 

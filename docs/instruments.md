@@ -284,7 +284,7 @@ See `docs/validation.md` for the measured envelope and spectral distances.
 ## Snare engine
 
 A pitched body plus a bright filtered-noise rattle, followed by the output
-shaper and end gate:
+shaper, one-pole output roll-off and end gate:
 
 ```text
                ┌──────────────────┐
@@ -296,7 +296,7 @@ shaper and end gate:
                                                                 │
                ┌────────────────────────────────────────────────┘
                ▼
-           even term ──> softclip ──> DC block ──> end gate ──> voice
+           even term ──> softclip ──> DC block ──> LP 11kHz ──> end gate ──> voice
 ```
 
 | Parameter | Value | Meaning |
@@ -314,6 +314,7 @@ shaper and end gate:
 | shaper even term | 0.5 (Q30) | mild second-harmonic drive |
 | shaper rescale | ÷10 | undoes the soft-clip table scale |
 | output DC blocker | 20 Hz | removes the shaper offset |
+| output low-pass | 11 kHz, one-pole | bounds the bright top |
 | gate threshold | 380000/10^6 ≈ −8.4 dB | closes after the rattle plateau |
 | gate release | 76 ms fit | ~30 ms effective fade after the gate closes |
 | trim | unity | fixed output trim |
@@ -321,10 +322,11 @@ shaper and end gate:
 The rattle uses `noise_raw`, the unfiltered white source, through its own
 high-pass and its own two-stage envelope. The body and rattle are summed in
 64-bit precision, driven through a mild even term and the symmetric soft clip,
-then DC-blocked. The end gate follows the rattle envelope: it
-opens on the trigger and closes once the tail falls below the threshold,
-releasing the whole voice. That acceleration supplies the measured T20/T40 and
-the bounded tail; the body envelope alone cannot produce it.
+then DC-blocked and low-passed by a one-pole roll-off. The end gate follows the
+rattle envelope: it opens on the trigger and closes once the tail falls below
+the threshold, releasing the whole voice. That acceleration supplies the
+measured T20/T40 and the bounded tail; the body envelope alone cannot produce
+it.
 
 The voice idles only when the body envelope, the rattle envelope and the gate
 are all idle.

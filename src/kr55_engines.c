@@ -11,8 +11,9 @@
  *   Snare:      sin(248 -> 237 Hz) * env plus the shared white-noise bus
  *               high-passed at 400 Hz and shaped by its own envelope. The mix
  *               goes through a soft asymmetric saturator (the knee shape and
- *               the strong measured even partial), a ~20 Hz DC blocker and
- *               the end gate that bounds the tail.
+ *               the strong measured even partial), a ~20 Hz DC blocker, a
+ *               one-pole ~11 kHz output roll-off and the end gate that bounds
+ *               the tail.
  *   Conga:      sin(154 -> 131 Hz) * env over a 60 ms pitch sweep. The high
  *               conga reuses the engine at 176 -> 166 Hz, bounds its trimmed
  *               reference tail with the shared end gate, and adds a short
@@ -139,6 +140,7 @@ void kr55_engine_snare_trigger(struct kr55_voice *voice)
      * hit's state into the new attack. */
     kr55_biquad_clear(&voice->noise_hp);
     kr55_dc_block_reset(&voice->snare_dc);
+    kr55_one_pole_reset(&voice->snare_lp);
     kr55_end_gate_reset(&voice->gate);
 }
 
@@ -181,6 +183,7 @@ int32_t kr55_engine_snare_process(struct kr55_voice *voice,
     shaped_q31 = kr55_sat_i64_to_i32(shaped / (int64_t)KR55_SNARE_SOFT_DIV);
 
     shaped_q31 = kr55_dc_block_process(&voice->snare_dc, shaped_q31);
+    shaped_q31 = kr55_one_pole_process(&voice->snare_lp, shaped_q31);
 
     /* The end gate follows the rattle envelope: it opens on the trigger and
      * closes once the tail falls below the threshold, releasing the whole

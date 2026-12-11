@@ -1110,6 +1110,79 @@ static int command_shaper(void)
         free(yd);
     }
 
+    /* One-pole low-pass. */
+    {
+        struct kr55_one_pole lp;
+        const size_t n = 8820u; /* exact periods of the 1 and 20 kHz tones */
+        double *yd = (double *)malloc(n * sizeof(double));
+        double mag;
+        long k;
+        size_t i;
+
+        if (yd == 0) {
+            printf("FAIL: out of memory\n");
+            failures++;
+            return failures == 0 ? 0 : 1;
+        }
+
+        /* A constant input settles to the input (unity gain at DC). */
+        kr55_one_pole_init(&lp, 11000u, fs);
+        for (k = 0; k < 20000; k++) {
+            (void)kr55_one_pole_process(&lp, 1000000000);
+        }
+        if (kr55_one_pole_process(&lp, 1000000000) != 1000000000) {
+            fail("the one-pole low-pass does not pass DC");
+        } else {
+            ok("the one-pole low-pass passes DC");
+        }
+
+        /* A 1 kHz tone passes nearly unchanged. */
+        kr55_one_pole_reset(&lp);
+        for (k = 0; k < 4000; k++) {
+            (void)kr55_one_pole_process(&lp, (int32_t)(
+                0.25 * 2147483647.0 *
+                sin(2.0 * TEST_PI * 1000.0 * (double)k / (double)fs)));
+        }
+        for (i = 0; i < n; i++) {
+            double phase = 2.0 * TEST_PI * 1000.0 * (double)(4000L + (long)i)
+                           / (double)fs;
+
+            yd[i] = q31_to_double(kr55_one_pole_process(&lp,
+                (int32_t)(0.25 * 2147483647.0 * sin(phase))));
+        }
+        mag = bin_magnitude(yd, n, 1000.0, (double)fs);
+        printf("one-pole 1 kHz magnitude: %.4f (input 0.125)\n", mag);
+        if ((mag < 0.115) || (mag > 0.135)) {
+            fail("the one-pole low-pass loses the 1 kHz tone");
+        } else {
+            ok("the one-pole low-pass keeps the 1 kHz tone");
+        }
+
+        /* A 20 kHz tone is rolled off by the 11 kHz corner. */
+        kr55_one_pole_reset(&lp);
+        for (k = 0; k < 4000; k++) {
+            (void)kr55_one_pole_process(&lp, (int32_t)(
+                0.25 * 2147483647.0 *
+                sin(2.0 * TEST_PI * 20000.0 * (double)k / (double)fs)));
+        }
+        for (i = 0; i < n; i++) {
+            double phase = 2.0 * TEST_PI * 20000.0 * (double)(4000L + (long)i)
+                           / (double)fs;
+
+            yd[i] = q31_to_double(kr55_one_pole_process(&lp,
+                (int32_t)(0.25 * 2147483647.0 * sin(phase))));
+        }
+        mag = bin_magnitude(yd, n, 20000.0, (double)fs);
+        printf("one-pole 20 kHz magnitude: %.4f (input 0.125)\n", mag);
+        if (mag > 0.10) {
+            fail("the one-pole low-pass does not roll off 20 kHz");
+        } else {
+            ok("the one-pole low-pass rolls off 20 kHz");
+        }
+
+        free(yd);
+    }
+
     return failures == 0 ? 0 : 1;
 }
 
