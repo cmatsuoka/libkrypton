@@ -2,6 +2,8 @@
 
 ## 0.4.0 (unreleased)
 
+Additional sound generation optimization.
+
 - The low conga drops its inaudible noise attack (about 50 dB under the body)
   and no longer requests the noise bus.
 - The bass tom drops its inaudible 1 % sub-octave, skipping the second
@@ -11,10 +13,11 @@
 - Fold an envelope's slow decay into the fast one when both stages share a
   rate, skipping the slow term's per-sample decay and multiply for the kick,
   bass tom and conga bodies.
+- A two-stage envelope's per-sample path avoids the saturating level add.
 
 ## 0.3.0 (2026-12-10)
 
-External clock sync and sound generation optimizations.
+External clock sync and sound generation optimization.
 
 - Add support to external MIDI clock. `krypton_set_tempo(ctx, 0, 0)` selects
   an external 24-PPQN clock, driven one tick at a time by `krypton_clock_tick()`.

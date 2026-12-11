@@ -88,6 +88,29 @@ int32_t kr55_one_pole_coef_us(uint32_t tau_us, uint32_t sample_rate)
     return (int32_t)coef;
 }
 
+/* Each output term is bounded by its own amplitude, so the fast+slow sum
+ * needs the saturating add only when the two amplitudes together can
+ * exceed int32 (two Q30 amplitudes of 1.0 or more each). No table entry
+ * today needs it -- the closest is the closed hat's two stages summing to
+ * 1.5 -- but the fits are generated data, so the per-sample add stays plain
+ * behind this check instead of saturating unconditionally. */
+static uint8_t env2_level_saturates(int32_t fast_amp, int32_t slow_amp)
+{
+    return (uint8_t)((fast_amp < 0) || (slow_amp < 0) ||
+                     (((int64_t)fast_amp + (int64_t)slow_amp) >
+                      (int64_t)INT32_MAX));
+}
+
+/* Re-derive level_saturates from the current amplitudes. Config paths that
+ * scale the amplitudes outside set_times() (the cymbal's trim fold) must
+ * call this, or the per-sample plain add could overflow once the scaled sum
+ * passes int32. */
+void kr55_env2_refresh_saturates(struct kr55_env2 *env)
+{
+    env->level_saturates = env2_level_saturates(env->fast_amp,
+                                                env->slow_amp);
+}
+
 /* Two-stage exponential envelope: a fast and a slow one-pole decay summed at
  * the configured amplitudes, with a short one-pole attack ramp multiplied on
  * the output.
@@ -120,6 +143,9 @@ void kr55_env2_set_times(struct kr55_env2 *env,
         env->fast_amp = kr55_sat_add_q30(env->fast_amp, env->slow_amp);
         env->slow_amp = 0;
     }
+
+    env->level_saturates = env2_level_saturates(env->fast_amp,
+                                                env->slow_amp);
 
     env->fast = 0;
     env->slow = 0;
@@ -179,19 +205,29 @@ int32_t kr55_env2_process(struct kr55_env2 *env)
     }
 
     /* The attack ramp climbs toward unity; once the increment rounds away the
-     * ramp is done and pins to exact unity so it cannot linger below. */
-    if (env->attack_coef != Q30_ONE) {
+     * ramp is done and pins to exact unity so it cannot linger below. Once it
+     * reaches unity it never moves again, so the tail skips the recurrence.
+     * The increment cannot carry the state past unity, so the add is plain. */
+    if (env->attack != Q30_ONE) {
         dec = kr55_mul_q30_unsat(Q30_ONE - env->attack, env->attack_coef);
-        env->attack = (dec == 0) ? Q30_ONE
-                                 : kr55_sat_add_q30(env->attack, dec);
-    } else {
-        env->attack = Q30_ONE;
+        env->attack = (dec == 0) ? Q30_ONE : env->attack + dec;
     }
 
-    /* The sum can reach 2.0 in Q30; int32_t saturates at the top of that
-     * range. The un-ramped level is cached for the end gates. */
-    level = kr55_sat_add_q30(fast_term, slow_term);
+    /* The sum can reach 2.0 in Q30; only the voices whose amplitudes can
+     * overflow int32 need the saturating add. The un-ramped level is cached
+     * for the end gates. */
+    if (env->level_saturates != 0) {
+        level = kr55_sat_add_q30(fast_term, slow_term);
+    } else {
+        level = fast_term + slow_term;
+    }
     env->level = level;
+
+    /* A finished attack is exactly unity, so multiplying the level by it is
+     * the identity (and a full 64-bit multiply). Return the level directly. */
+    if (env->attack == Q30_ONE) {
+        return level;
+    }
     return kr55_mul_q30_unsat(level, env->attack);
 }
 

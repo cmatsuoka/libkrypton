@@ -163,6 +163,7 @@ struct kr55_env2 {
     int32_t attack_coef;    /* Q30 attack ramp rate, Q30_ONE disables */
     int32_t attack;         /* Q30 attack ramp state, 0 -> 1 */
     int32_t level;          /* Q30 pre-attack level cached by process() */
+    uint8_t level_saturates;/* set when fast_amp + slow_amp can exceed int32 */
 };
 
 void kr55_env2_set_times(struct kr55_env2 *env,
@@ -171,6 +172,10 @@ void kr55_env2_set_times(struct kr55_env2 *env,
                          uint32_t sample_rate);
 void kr55_env2_set_attack(struct kr55_env2 *env, uint32_t attack_us,
                           uint32_t sample_rate);
+/* Required after scaling fast_amp/slow_amp outside kr55_env2_set_times()
+ * (the cymbal folds its trim into them): re-derives the flag that selects
+ * the saturating per-sample level add. */
+void kr55_env2_refresh_saturates(struct kr55_env2 *env);
 void kr55_env2_trigger(struct kr55_env2 *env);
 int32_t kr55_env2_process(struct kr55_env2 *env);
 /* The envelope level without the attack ramp (fast + slow, Q30), for end
