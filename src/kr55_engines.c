@@ -62,15 +62,14 @@
 #define KR55_SNARE_SAT_Q30 ((int32_t)(((int64_t)500 * KR55_Q30_ONE) / 1000))
 
 /* Snare rattle and conga attack: the shared noise bus through a per-voice
- * filter and envelope, scaled by the voice's fixed noise gain. */
-static int32_t shaped_noise(struct kr55_voice *voice, struct kr55_env2 *env,
+ * filter and envelope, whose gain is folded into the filter's coefficients. */
+static int32_t shaped_noise(struct kr55_env2 *env,
                             struct kr55_biquad *filter,
                             const struct kr55_bus_frame *bus,
                             int use_raw_noise)
 {
     int32_t noise = 0;
     int32_t env_value;
-    int32_t shaped;
 
     if (bus != 0) {
         noise = kr55_biquad_process(filter, use_raw_noise ? bus->noise_raw
@@ -78,9 +77,7 @@ static int32_t shaped_noise(struct kr55_voice *voice, struct kr55_env2 *env,
     }
     env_value = kr55_env2_process(env);
 
-    shaped = kr55_mul_q30_q31(env_value, noise);
-    return kr55_sat_i64_to_i32(kr55_mul_q31_gain(shaped,
-                                                 voice->rattle_gain_q16));
+    return kr55_mul_q30_q31(env_value, noise);
 }
 
 /* Body-voice shaper: drive the body into the symmetric soft clip, then undo
@@ -169,7 +166,7 @@ int32_t kr55_engine_snare_process(struct kr55_voice *voice,
         body_idle = kr55_body_idle(&voice->body);
     }
 
-    rattle = shaped_noise(voice, &voice->noise_env, &voice->noise_hp, bus, 1);
+    rattle = shaped_noise(&voice->noise_env, &voice->noise_hp, bus, 1);
 
     /* Mix in int64_t: the rattle overdrive is allowed past unity so the
      * shaper sees the same crest the hardware's diode stage sees. */
@@ -234,7 +231,7 @@ int32_t kr55_engine_conga_process(struct kr55_voice *voice,
          * the rest of the body's long tail. A trigger re-arms and clears
          * them. */
         if (kr55_env2_idle(&voice->noise_env) == 0) {
-            attack = shaped_noise(voice, &voice->noise_env, &voice->out_lp,
+            attack = shaped_noise(&voice->noise_env, &voice->out_lp,
                                   bus, 0);
         }
         noise_idle = kr55_env2_idle(&voice->noise_env);
@@ -290,6 +287,11 @@ static int32_t shaped_tom_noise(struct kr55_voice *voice,
     }
     env_value = kr55_env2_process(&voice->noise_env);
     noise = kr55_mul_q30_q31(env_value, noise);
+    /* The toms' rattle gain (200 % or 350 %, times the mix trim) exceeds
+     * unity, so it stays a per-sample multiply after the filter chain:
+     * folded into the out_lp coefficients it would clip the noise inside
+     * the biquad's saturating path instead of scaling it after the
+     * envelope. */
     return kr55_sat_i64_to_i32(kr55_mul_q31_gain(noise,
                                                  voice->rattle_gain_q16));
 }
