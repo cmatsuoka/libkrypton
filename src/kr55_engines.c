@@ -156,8 +156,18 @@ int32_t kr55_engine_snare_process(struct kr55_voice *voice,
     int64_t shaped;
     int32_t shaped_q31;
     int32_t filtered;
+    uint8_t body_idle;
+    int32_t body = 0;
 
-    int32_t body = kr55_body_process(&voice->body);
+    /* The body decays well before the rattle tail, so stop running its sine
+     * and envelope once it is idle; the rattle keeps the voice alive. A
+     * trigger resets the body phase and sweep, so the frozen state cannot
+     * leak into the next hit. */
+    body_idle = kr55_body_idle(&voice->body);
+    if (body_idle == 0) {
+        body = kr55_body_process(&voice->body);
+        body_idle = kr55_body_idle(&voice->body);
+    }
 
     rattle = shaped_noise(voice, &voice->noise_env, &voice->noise_hp, bus, 1);
 
@@ -184,7 +194,7 @@ int32_t kr55_engine_snare_process(struct kr55_voice *voice,
      * accelerating tail, which is the gate's job. */
     gate = kr55_end_gate_process(&voice->gate, kr55_env2_level(&voice->noise_env));
 
-    if (kr55_body_idle(&voice->body) &&
+    if (body_idle &&
         kr55_env2_idle(&voice->noise_env) &&
         (voice->gate.idle != 0)) {
         voice->active = 0;
@@ -219,8 +229,14 @@ int32_t kr55_engine_conga_process(struct kr55_voice *voice,
     int noise_idle = 1;
 
     if (voice->rattle_gain_q16 != 0) {
-        attack = shaped_noise(voice, &voice->noise_env, &voice->out_lp,
-                              bus, 0);
+        /* The attack is a few milliseconds long. Once its envelope has
+         * idled the filter and envelope only produce zero, so skip them for
+         * the rest of the body's long tail. A trigger re-arms and clears
+         * them. */
+        if (kr55_env2_idle(&voice->noise_env) == 0) {
+            attack = shaped_noise(voice, &voice->noise_env, &voice->out_lp,
+                                  bus, 0);
+        }
         noise_idle = kr55_env2_idle(&voice->noise_env);
     }
 
@@ -295,24 +311,38 @@ void kr55_engine_tom_trigger(struct kr55_voice *voice)
 int32_t kr55_engine_tom_process(struct kr55_voice *voice,
                                 const struct kr55_bus_frame *bus)
 {
-    int32_t body = kr55_body_process(&voice->body);
+    /* The body and its optional second mode can both decay before the noise
+     * bed, which is the long tail the end gate follows. Skip each once its
+     * own envelope has idled; a trigger resets them. */
+    int32_t body = kr55_body_idle(&voice->body)
+                       ? 0
+                       : kr55_body_process(&voice->body);
     int32_t out = clip_shaped_body(voice, body);
     int32_t level = kr55_env2_level(&voice->body.env);
     int32_t gate;
     uint8_t upper_idle = 1;
 
     if (voice->upper_gain_q16 != 0) {
-        int32_t upper = kr55_body_process(&voice->upper);
+        if (kr55_body_idle(&voice->upper) == 0) {
+            int32_t upper = kr55_body_process(&voice->upper);
 
-        out = kr55_sat_i64_to_i32((int64_t)out +
-                                  kr55_mul_q31_gain(upper,
-                                                    voice->upper_gain_q16));
+            out = kr55_sat_i64_to_i32((int64_t)out +
+                                      kr55_mul_q31_gain(
+                                          upper, voice->upper_gain_q16));
+        }
         upper_idle = kr55_body_idle(&voice->upper);
     }
 
     if (voice->rattle_gain_q16 != 0) {
-        int32_t noise = shaped_tom_noise(voice, bus);
-        int32_t noise_level = kr55_env2_level(&voice->noise_env);
+        int32_t noise = 0;
+        int32_t noise_level;
+
+        /* The noise bed's own filter and envelope are skipped once idle;
+         * the body and gate keep the voice running if either still is. */
+        if (kr55_env2_idle(&voice->noise_env) == 0) {
+            noise = shaped_tom_noise(voice, bus);
+        }
+        noise_level = kr55_env2_level(&voice->noise_env);
 
         out = kr55_sat_i64_to_i32((int64_t)out + (int64_t)noise);
         if (noise_level > level) {

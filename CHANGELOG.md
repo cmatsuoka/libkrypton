@@ -21,6 +21,9 @@ Additional sound generation optimization.
 - A two-stage envelope's per-sample path avoids the saturating level add.
 - The claves rings its fixed 2450 Hz body directly, skipping the generic
   body's pitch and mode branches its table entry never uses.
+- Stages that idle before the rest of their voice—the snare body, the conga
+  attack, and the tom's second mode and noise bed—skip their generator and
+  filter once idle, feeding zero into the mix instead.
 
 ## 0.3.0 (2026-12-10)
 
