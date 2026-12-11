@@ -11,8 +11,8 @@
  *   Snare:      sin(248 -> 237 Hz) * env plus the shared white-noise bus
  *               high-passed at 400 Hz and shaped by its own envelope. The mix
  *               goes through a soft asymmetric saturator (the knee shape and
- *               the strong measured even partial), a ~20 Hz DC blocker, an
- *               ~11 kHz output roll-off and the end gate that bounds the tail.
+ *               the strong measured even partial), a ~20 Hz DC blocker and
+ *               the end gate that bounds the tail.
  *   Conga:      sin(154 -> 131 Hz) * env over a 60 ms pitch sweep. The high
  *               conga reuses the engine at 176 -> 166 Hz, bounds its trimmed
  *               reference tail with the shared end gate, and adds a short
@@ -62,7 +62,7 @@
 #define KR55_SNARE_SAT_Q30 ((int32_t)(((int64_t)500 * KR55_Q30_ONE) / 1000))
 
 /* Snare rattle and conga attack: the shared noise bus through a per-voice
- * filter and envelope, whose gain is folded into the filter's coefficients. */
+ * filter and envelope, scaled by the voice's fixed noise gain. */
 static int32_t shaped_noise(struct kr55_env2 *env,
                             struct kr55_biquad *filter,
                             const struct kr55_bus_frame *bus,
@@ -138,7 +138,6 @@ void kr55_engine_snare_trigger(struct kr55_voice *voice)
     /* The rattle filters are cleared so a retrigger cannot leak the previous
      * hit's state into the new attack. */
     kr55_biquad_clear(&voice->noise_hp);
-    kr55_biquad_clear(&voice->out_lp);
     kr55_dc_block_reset(&voice->snare_dc);
     kr55_end_gate_reset(&voice->gate);
 }
@@ -152,7 +151,6 @@ int32_t kr55_engine_snare_process(struct kr55_voice *voice,
     int64_t mixed;
     int64_t shaped;
     int32_t shaped_q31;
-    int32_t filtered;
     uint8_t body_idle;
     int32_t body = 0;
 
@@ -183,7 +181,6 @@ int32_t kr55_engine_snare_process(struct kr55_voice *voice,
     shaped_q31 = kr55_sat_i64_to_i32(shaped / (int64_t)KR55_SNARE_SOFT_DIV);
 
     shaped_q31 = kr55_dc_block_process(&voice->snare_dc, shaped_q31);
-    filtered = kr55_biquad_process(&voice->out_lp, shaped_q31);
 
     /* The end gate follows the rattle envelope: it opens on the trigger and
      * closes once the tail falls below the threshold, releasing the whole
@@ -197,7 +194,7 @@ int32_t kr55_engine_snare_process(struct kr55_voice *voice,
         voice->active = 0;
     }
 
-    return kr55_mul_q30_q31(gate, filtered);
+    return kr55_mul_q30_q31(gate, shaped_q31);
 }
 
 void kr55_engine_conga_trigger(struct kr55_voice *voice)

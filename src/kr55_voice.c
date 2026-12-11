@@ -142,7 +142,7 @@ static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
         10000u, 75000u, Q30_PERCENT(35), Q30_PERCENT(65), 1000u,
         Q16_PERCENT(100),
         5000u, 230000u, Q30_PERCENT(25), Q30_PERCENT(75),
-        600u, 11000u,
+        600u, 0u,
         (int32_t)(((int64_t)380000 * KR55_Q30_ONE) / 1000000), 76000u,
         Q16_PERCENT(45), KR55_Q16_ONE
     },
@@ -660,8 +660,6 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
         kr55_biquad_set_highpass(&voice->noise_hp, config->noise_hp_hz,
                                  sample_rate);
         kr55_biquad_scale(&voice->noise_hp, voice->rattle_gain_q16);
-        kr55_biquad_set_lowpass(&voice->out_lp, config->out_lp_hz,
-                                sample_rate);
         kr55_dc_block_init(&voice->snare_dc, 20u, sample_rate);
         kr55_end_gate_init(&voice->gate, config->gate_threshold_q30,
                            config->gate_release_us, sample_rate);

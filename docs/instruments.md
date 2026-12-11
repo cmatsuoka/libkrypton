@@ -284,19 +284,19 @@ See `docs/validation.md` for the measured envelope and spectral distances.
 ## Snare engine
 
 A pitched body plus a bright filtered-noise rattle, followed by the output
-shaper, output roll-off and end gate:
+shaper and end gate:
 
 ```text
                ┌──────────────────┐
-  trigger ────>│ body 248→237 Hz  │──> (× body gain) ──────────┐
-               └──────────────────┘                            │
-                ┌───────────┐                                  ▼
-                │ noise_raw │──> HP 600 Hz ──> (× rattle env)─(+)
-                └───────────┘                                  │
-                                                               │
-               ┌───────────────────────────────────────────────┘
+  trigger ────>│ body 248→237 Hz  │──> (× body gain) ───────────┐
+               └──────────────────┘                             │
+                ┌───────────┐                                   ▼
+                │ noise_raw │──> HP 600 Hz ──>(× rattle env)──>(+)
+                └───────────┘                                   │
+                                                                │
+               ┌────────────────────────────────────────────────┘
                ▼
-           even term ──> softclip ──> DC block ──> LP 11kHz ──> end gate ──> voice
+           even term ──> softclip ──> DC block ──> end gate ──> voice
 ```
 
 | Parameter | Value | Meaning |
@@ -314,7 +314,6 @@ shaper, output roll-off and end gate:
 | shaper even term | 0.5 (Q30) | mild second-harmonic drive |
 | shaper rescale | ÷10 | undoes the soft-clip table scale |
 | output DC blocker | 20 Hz | removes the shaper offset |
-| output low-pass | 11 kHz | output roll-off |
 | gate threshold | 380000/10^6 ≈ −8.4 dB | closes after the rattle plateau |
 | gate release | 76 ms fit | ~30 ms effective fade after the gate closes |
 | trim | unity | fixed output trim |
@@ -322,7 +321,7 @@ shaper, output roll-off and end gate:
 The rattle uses `noise_raw`, the unfiltered white source, through its own
 high-pass and its own two-stage envelope. The body and rattle are summed in
 64-bit precision, driven through a mild even term and the symmetric soft clip,
-then DC-blocked and low-passed. The end gate follows the rattle envelope: it
+then DC-blocked. The end gate follows the rattle envelope: it
 opens on the trigger and closes once the tail falls below the threshold,
 releasing the whole voice. That acceleration supplies the measured T20/T40 and
 the bounded tail; the body envelope alone cannot produce it.
