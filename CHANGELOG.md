@@ -13,6 +13,11 @@ Additional sound generation optimization.
 - Fold an envelope's slow decay into the fast one when both stages share a
   rate, skipping the slow term's per-sample decay and multiply for the kick,
   bass tom and conga bodies.
+- A two-stage envelope's decay states start already scaled by their
+  amplitudes, dropping the per-sample amplitude multiplies. A voice's tail
+  ends when its scaled envelope vanishes instead of decaying a full-scale
+  state, so voices clear `active` earlier — still only after their end
+  gates have closed.
 - A two-stage envelope's per-sample path avoids the saturating level add.
 
 ## 0.3.0 (2026-12-10)

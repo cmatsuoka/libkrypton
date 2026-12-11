@@ -135,10 +135,13 @@ void kr55_env2_set_times(struct kr55_env2 *env,
      * multiply; the sum differs only by the rounding of the two separate
      * products (about 1 LSB of output).
      *
-     * The folded fast_amp can reach INT32_MAX (2.0 in Q30). Together with the
-     * Q30_ONE state bound the output multiply below lands exactly at
-     * INT32_MAX, so kr55_mul_q30_unsat stays in range -- revisit if the state
-     * bound ever grows. */
+     * The folded fast_amp can reach INT32_MAX (just under 2.0 in Q30), and
+     * after trigger the decay states start at their amplitudes and only
+     * shrink, so each multiply below pairs a value of at most INT32_MAX with
+     * a coefficient of at most Q30_ONE: the product stays in int64 and shifts
+     * back down to at most INT32_MAX. The same holds for the level times the
+     * attack ramp, so kr55_mul_q30_unsat stays in range -- revisit if the
+     * amplitude bound ever grows. */
     if ((slow_amp_q30 != 0) && (env->fast_coef == env->slow_coef)) {
         env->fast_amp = kr55_sat_add_q30(env->fast_amp, env->slow_amp);
         env->slow_amp = 0;
@@ -168,12 +171,12 @@ void kr55_env2_set_attack(struct kr55_env2 *env, uint32_t attack_us,
 
 void kr55_env2_trigger(struct kr55_env2 *env)
 {
-    /* Each term starts at full scale and is scaled by its amplitude on
-     * output, so the sum starts at fast_amp + slow_amp. The attack ramp
-     * restarts from zero; the end-gate input (kr55_env2_level) is not
-     * affected by the ramp. */
-    env->fast = Q30_ONE;
-    env->slow = (env->slow_amp != 0) ? Q30_ONE : 0;
+    /* Each term starts already scaled by its amplitude, so the output is the
+     * plain sum of the two states and no per-sample amplitude multiply is
+     * needed. The attack ramp restarts from zero; the end-gate input
+     * (kr55_env2_level) is not affected by the ramp. */
+    env->fast = env->fast_amp;
+    env->slow = env->slow_amp;
     env->attack = 0;
     env->level = kr55_sat_add_q30(env->fast_amp, env->slow_amp);
 }
@@ -191,15 +194,14 @@ int32_t kr55_env2_process(struct kr55_env2 *env)
      * instead of stalling there; kr55_env2_idle() relies on this. */
     dec = kr55_mul_q30_unsat(env->fast, env->fast_coef);
     env->fast = (dec == 0) ? 0 : env->fast - dec;
-    fast_term = kr55_mul_q30_unsat(env->fast, env->fast_amp);
+    fast_term = env->fast;
 
     /* A zero slow amplitude is a single-stage envelope (the metallic and hat
-     * VCAs): the slow state stays zero, so skip its decay and output multiply
-     * entirely. */
+     * VCAs): the slow state stays zero, so skip its decay entirely. */
     if (env->slow_amp != 0) {
         dec = kr55_mul_q30_unsat(env->slow, env->slow_coef);
         env->slow = (dec == 0) ? 0 : env->slow - dec;
-        slow_term = kr55_mul_q30_unsat(env->slow, env->slow_amp);
+        slow_term = env->slow;
     } else {
         slow_term = 0;
     }
