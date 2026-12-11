@@ -253,11 +253,12 @@ int32_t kr55_engine_conga_process(struct kr55_voice *voice,
  * Both toms are the same generator: a low-clipped body with an optional
  * quadratic pitch bend, a sub-octave bed and a red-noise bed that tracks the
  * strike (a fast click over a long tail). The noise is the shared red-noise
- * bus through a per-voice high-pass and low-pass, shaped by its own two-stage
- * envelope. The low tom runs the same path at lower frequencies and a lower
- * noise gain; the fields that are zero simply disable the optional sub, bend,
- * noise or second mode. The end gate follows the louder of the body and noise
- * levels, so a noise tail is not cut at the body's earlier mark. */
+ * bus through a per-voice one-pole high-pass and a low-pass biquad, shaped by
+ * its own two-stage envelope. The low tom runs the same path at lower
+ * frequencies and a lower noise gain; the fields that are zero simply disable
+ * the optional sub, bend, noise or second mode. The end gate follows the
+ * louder of the body and noise levels, so a noise tail is not cut at the
+ * body's earlier mark. */
 static int32_t shaped_tom_noise(struct kr55_voice *voice,
                                 const struct kr55_bus_frame *bus)
 {
@@ -265,7 +266,10 @@ static int32_t shaped_tom_noise(struct kr55_voice *voice,
     int32_t env_value;
 
     if (bus != 0) {
-        noise = kr55_biquad_process(&voice->noise_hp, bus->noise);
+        /* One-pole high-pass: the input minus a one-pole low-pass, which is
+         * exactly the shared DC blocker. Its gentler slope is all this
+         * diffuse bed needs and costs less than the former biquad. */
+        noise = kr55_dc_block_process(&voice->tom_noise_hp, bus->noise);
         noise = kr55_biquad_process(&voice->out_lp, noise);
     }
     env_value = kr55_env2_process(&voice->noise_env);
@@ -283,7 +287,7 @@ void kr55_engine_tom_trigger(struct kr55_voice *voice)
     kr55_end_gate_reset(&voice->gate);
     if (voice->rattle_gain_q16 != 0) {
         kr55_env2_trigger(&voice->noise_env);
-        kr55_biquad_clear(&voice->noise_hp);
+        kr55_dc_block_reset(&voice->tom_noise_hp);
         kr55_biquad_clear(&voice->out_lp);
     }
 }

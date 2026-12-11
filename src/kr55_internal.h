@@ -457,6 +457,8 @@ struct kr55_voice {
      * shaping and the independent two-stage noise envelope. */
     struct kr55_env2 noise_env;
     struct kr55_biquad noise_hp;
+    /* Toms: the noise bed's one-pole high-pass (the low-pass is out_lp). */
+    struct kr55_dc_block tom_noise_hp;
 
     /* Trigger feedthrough (kick): the trigger pulse that reaches the output
      * through the voice's non-inverting path, shaped by an envelope. Every

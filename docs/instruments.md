@@ -425,10 +425,10 @@ falls.
 | body gain | 1.0 (Q16) | 1.0 (Q16) | level into the shaper |
 | clip drive | 1.0× (Q16) | 1.0× (Q16) | light diode branch |
 | clip scale | 0.105 (Q16) | 0.075 (Q16) | diffuse body, incl. placement |
-| sub-octave | 0.01 at ×0.5 | 0.08 at ×0.5 | low bed under the body |
+| sub-octave | off | 0.08 at ×0.5 | low bed under the body |
 | noise gain | 7.0 (Q16) | 8.75 (Q16) | red-noise bed level, incl. placement |
 | noise fast / slow decay | 30 / 450 ms fit | 30 / 450 ms fit | 85 % click + 15 % tail |
-| noise high-pass / low-pass | 80 / 350 Hz | 80 / 350 Hz | keeps the bed low and red |
+| noise high-pass / low-pass | 80 Hz one-pole / 350 Hz | 80 Hz one-pole / 350 Hz | keeps the bed low and red |
 | gate threshold | 0.32 % | 0.32 % | bounds the trimmed capture tail |
 | gate release | 38 ms fit | 38 ms fit | short effective fade |
 | trim | 3.5× | 2.5× | folded at setup, no per-sample multiply |
@@ -441,12 +441,17 @@ its T20/T40 lengthen by about the same 1/0.65 ratio, so it is the same
 resonator/generator at a lower tuning rather than a different circuit model.
 It shares the tom-tom's body
 envelope: the body is tuned 160 → 121 Hz (about 157 Hz at the onset by the
-pitch windows) and settles near 121 Hz. The render measures T20/T40 113/251 ms
+pitch windows) and settles near 121 Hz. The render measures T20/T40 113/291 ms
 against the capture's 120/252 ms by the second-reference methods in
-`docs/validation.md`. Its noise bed uses the tom-tom's general shape (the same
-fast/slow envelope and high-/low-pass corners) at a lower gain, so it stays a
+`docs/validation.md` (the one-pole high-pass lets a little more low end
+through, lengthening the amplitude-envelope T40). Its noise bed uses the
+tom-tom's general shape (the same
+fast/slow envelope, one-pole 80 Hz high-pass and 350 Hz low-pass) at a lower
+gain, so it stays a
 little quieter; the shared bed deliberately extends the audible end to ~726 ms
-rather than the capture's 366 ms. The sub-octave is nearly off. The captures are matched
+rather than the capture's 366 ms. The low tom has no sub-octave: its former
+1 % mix was inaudible and only cost a second oscillator per sample. The
+captures are matched
 without using their recorded levels, so the voice levels come from the
 post-clip gains: both toms carry their kit placement as a setup-folded factor
 on the body scale and noise gain (3.5× low tom, 2.5× tom-tom), following the

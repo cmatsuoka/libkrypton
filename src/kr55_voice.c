@@ -682,10 +682,12 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
         break;
 
     case KR55_ENGINE_TOM:
-        /* The tom-tom's captured noise bed: raw white through a high-pass and
-         * a gentle low-pass, over its own fast-click/long-tail envelope. The
-         * bass tom leaves these at zero and its rattle gain at zero, which
-         * disables the path. */
+        /* Both toms' captured noise bed: the shared red noise through a
+         * one-pole high-pass and a gentle low-pass biquad, over its own
+         * fast-click/long-tail envelope. Both frequencies must be non-zero:
+         * a zero-frequency DC blocker or biquad has a zero rate or zero
+         * coefficients and silences the bed. A zero rattle gain disables the
+         * whole path. */
         kr55_env2_set_times(&voice->noise_env,
                             config->noise_fast_us, config->noise_slow_us,
                             config->noise_fast_amp_q30,
@@ -693,8 +695,8 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
         kr55_env2_set_attack(&voice->noise_env, config->env_attack_us,
                              sample_rate);
         if (config->noise_hp_hz != 0u) {
-            kr55_biquad_set_highpass(&voice->noise_hp, config->noise_hp_hz,
-                                     sample_rate);
+            kr55_dc_block_init(&voice->tom_noise_hp, config->noise_hp_hz,
+                               sample_rate);
         }
         if (config->out_lp_hz != 0u) {
             kr55_biquad_set_lowpass(&voice->out_lp, config->out_lp_hz,

@@ -4,6 +4,10 @@
 
 - The low conga drops its inaudible noise attack (about 50 dB under the body)
   and no longer requests the noise bus.
+- The bass tom drops its inaudible 1 % sub-octave, skipping the second
+  oscillator per sample. The tom-tom keeps its sub.
+- The toms' 80 Hz noise high-pass is a lean one-pole instead of a biquad,
+  keeping the noise bed with a gentler slope and less per-sample work.
 
 ## 0.3.0 (2026-12-10)
 

@@ -93,7 +93,7 @@ not reproduced.
 | Cymbal | — | 150 / 175 | 451 / 508 | 1057 / 1083 | 2.89 | 0.120 |
 | Closed hat | — | 60 / 61 | 92 / 85 | 107 / 99 | 1.27 | 0.278 |
 | Open hat | — | 225 / 239 | 275 / 277 | 303 / 321 | 1.19 | 0.297 |
-| Tom-tom | 592 / 494 (centroid) | 44 / 117 | 351 / 299 | 710 / 726 | 3.27 | 0.768 |
+| Tom-tom | 592 / 494 (centroid) | 44 / 117 | 351 / 321 | 710 / 726 | 3.27 | 0.768 |
 
 The reference rows use the Ed Vargo samples, except the high conga and tom-tom
 rows, which use their Electric Druid one-shots; the low conga and bass tom are
@@ -275,10 +275,12 @@ capture artifact rather than instrument content (see the snare in
 - **Bass tom**: the shared tom generator tuned lower and calibrated to the
   Concrete low-tom capture (see the second reference set below). The body runs
   160 → 121 Hz and the harness reads 156.5 → 122.0 Hz. Its noise bed now uses
-  the tom-tom's general shape (same fast/slow envelope and high-/low-pass
-  corners) at a lower gain, so the body still matches the capture's T20/T40
-  (113/251 ms against 120/252 ms), but the shared bed deliberately extends the
-  audible end to ~726 ms rather than the capture's 366 ms. The long-tail
+  the tom-tom's general shape (same fast/slow envelope, one-pole 80 Hz high-pass
+  and 350 Hz low-pass) at a lower gain, so the body still matches the capture's
+  T20/T40 (113/291 ms against 120/252 ms; the one-pole high-pass lets a little
+  more low end through, lengthening the amplitude-envelope T40), but the shared
+  bed deliberately extends the audible end to ~726 ms rather than the capture's
+  366 ms. The long-tail
   spectral and envelope scores below consequently describe the body
   calibration, not the extended bed.
 - **Tom-tom**: calibrated to the Electric Druid capture, a two-mode ring
@@ -290,7 +292,7 @@ capture artifact rather than instrument content (see the snare in
   bass tom. The remaining gaps are the capture's two-mode ~280–320 Hz
   partials and its fast broadband trigger click, which keep the 50 ms centroid
   apart (494 vs 592 Hz); the capture's energy sits almost entirely below
-  800 Hz, not a single low tone. The quiet body also shortens T40 to 299 ms
+  800 Hz, not a single low tone. The quiet body also shortens T40 to 321 ms
   against 351 ms; this residual is recorded rather than chased, and the
   Concrete comparison is in the second reference set below.
 
