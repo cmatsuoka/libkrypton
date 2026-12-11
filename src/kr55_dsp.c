@@ -104,6 +104,23 @@ void kr55_env2_set_times(struct kr55_env2 *env,
     env->slow_coef = kr55_env_coef_us(slow_us, sample_rate);
     env->fast_amp = fast_amp_q30;
     env->slow_amp = slow_amp_q30;
+
+    /* When both stages share a rate their two decay states are identical at
+     * every sample, so the sum collapses to a single state at the combined
+     * amplitude. Folding the slow amplitude into the fast term here lets the
+     * existing zero-slow-amplitude path skip the slow decay and output
+     * multiply; the sum differs only by the rounding of the two separate
+     * products (about 1 LSB of output).
+     *
+     * The folded fast_amp can reach INT32_MAX (2.0 in Q30). Together with the
+     * Q30_ONE state bound the output multiply below lands exactly at
+     * INT32_MAX, so kr55_mul_q30_unsat stays in range -- revisit if the state
+     * bound ever grows. */
+    if ((slow_amp_q30 != 0) && (env->fast_coef == env->slow_coef)) {
+        env->fast_amp = kr55_sat_add_q30(env->fast_amp, env->slow_amp);
+        env->slow_amp = 0;
+    }
+
     env->fast = 0;
     env->slow = 0;
     env->attack = 0;

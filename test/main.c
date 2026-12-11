@@ -632,6 +632,44 @@ static int command_env(void)
         }
     }
 
+    /* Equal fast and slow times collapse to a single decay state at the
+     * combined amplitude. The fold must leave a zero slow amplitude so the
+     * single-stage path is taken, and the output must track the resulting
+     * single exponential rather than losing the slow term. */
+    kr55_env2_set_times(&env, 40000u, 40000u, half, half, fs);
+    kr55_env2_set_attack(&env, 0u, fs);
+    kr55_env2_trigger(&env);
+
+    if ((env.slow_amp != 0) || (env.fast_amp != KR55_Q30_ONE)) {
+        fail("equal-rate envelope did not fold into a single state");
+    } else {
+        ok("equal-rate envelope folds into a single state");
+    }
+
+    {
+        double cf_fold = (double)env.fast_coef / (double)KR55_Q30_ONE;
+        long mismatched = 0;
+
+        for (n = 0; n < (long)(fs / 10u); n++) {
+            int32_t value = kr55_env2_process(&env);
+            double ref = (double)KR55_Q30_ONE * pow(1.0 - cf_fold,
+                                                    (double)(n + 1));
+
+            if (fabs((double)value - ref) > (0.001 * ref + 4.0)) {
+                mismatched++;
+            }
+        }
+
+        if (mismatched != 0) {
+            printf("folded env: %ld of %ld samples off the model\n",
+                   mismatched, (long)(fs / 10u));
+            fail("the folded envelope deviates from its single-exponential "
+                 "model");
+        } else {
+            ok("the folded envelope matches the single-exponential model");
+        }
+    }
+
     return failures == 0 ? 0 : 1;
 }
 

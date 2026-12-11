@@ -8,6 +8,9 @@
   oscillator per sample. The tom-tom keeps its sub.
 - The toms' 80 Hz noise high-pass is a lean one-pole instead of a biquad,
   keeping the noise bed with a gentler slope and less per-sample work.
+- Fold an envelope's slow decay into the fast one when both stages share a
+  rate, skipping the slow term's per-sample decay and multiply for the kick,
+  bass tom and conga bodies.
 
 ## 0.3.0 (2026-12-10)
 
