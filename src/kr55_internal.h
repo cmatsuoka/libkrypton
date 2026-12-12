@@ -449,7 +449,25 @@ struct kr55_dc_block {
 void kr55_dc_block_init(struct kr55_dc_block *dc, uint32_t cutoff_hz,
                         uint32_t sample_rate);
 void kr55_dc_block_reset(struct kr55_dc_block *dc);
-int32_t kr55_dc_block_process(struct kr55_dc_block *dc, int32_t sample_q31);
+/* Inline: called per sample from the engines, and the body is a handful of
+ * instructions, so the cross-TU call costs more than the work. */
+static inline int32_t kr55_dc_block_process(struct kr55_dc_block *dc,
+                                            int32_t sample_q31)
+{
+    int64_t diff = (int64_t)sample_q31 - (int64_t)dc->state;
+    int64_t step = (diff * (int64_t)dc->rate) >> 30;
+
+    if (step == 0) {
+        /* Whatever is left of the offset rounds away: engage the input
+         * directly so the output lands exactly at zero (the same snap the
+         * envelopes use to end their tails). */
+        dc->state = sample_q31;
+        return 0;
+    }
+
+    dc->state = kr55_sat_i64_to_i32((int64_t)dc->state + step);
+    return kr55_sat_i64_to_i32(diff - step);
+}
 
 /* One-pole low-pass: y[n] = y[n-1] + a * (x[n] - y[n-1]) with
  * a = 1 - exp(-2*pi*cutoff/sample_rate) in Q30. A cheap bound on a bright
@@ -463,7 +481,23 @@ struct kr55_one_pole {
 void kr55_one_pole_init(struct kr55_one_pole *lp, uint32_t cutoff_hz,
                         uint32_t sample_rate);
 void kr55_one_pole_reset(struct kr55_one_pole *lp);
-int32_t kr55_one_pole_process(struct kr55_one_pole *lp, int32_t sample_q31);
+/* Inline for the same reason as kr55_dc_block_process(). */
+static inline int32_t kr55_one_pole_process(struct kr55_one_pole *lp,
+                                            int32_t sample_q31)
+{
+    int64_t diff = (int64_t)sample_q31 - (int64_t)lp->state;
+    int64_t step = (diff * (int64_t)lp->coef) >> 30;
+
+    if (step == 0) {
+        /* The remaining difference rounds away: take the input so the state
+         * cannot stick just below it. */
+        lp->state = sample_q31;
+        return lp->state;
+    }
+
+    lp->state = kr55_sat_i64_to_i32((int64_t)lp->state + step);
+    return lp->state;
+}
 
 /* The engine an instrument uses. All twelve voices are wired: the bass drum,
  * snare, cymbal, both hats, both congas, both toms, the cowbell, the rimshot
