@@ -11,6 +11,9 @@ Additional sound generation optimization.
   its body and red-noise bed for the low end.
 - The toms' 80 Hz noise high-pass is a lean one-pole instead of a biquad,
   keeping the noise bed with a gentler slope and less per-sample work.
+- The tom body's soft clip uses a compact [0, 1] table instead of the generic
+  ±3 curve, dropping the range reciprocal and restoring scale from the
+  per-sample path.
 - The snare's bright rattle is bounded by a one-pole 11 kHz output low-pass,
   a cheaper roll-off than the biquad it replaces.
 - The snare drops its even-term shaper, soft clip and output DC blocker,

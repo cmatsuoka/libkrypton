@@ -689,6 +689,43 @@ int64_t kr55_softclip_q31(int64_t sample_q31)
     return negative ? -value : value;
 }
 
+/* Tom body shaper: the same light clip curve, specialized for the one range
+ * the toms actually use. The tom body reaches the clip at unity drive and its
+ * envelope keeps |x| <= 1, so the generic +/-3 range, the x/3 reciprocal and
+ * the x10 restore are unnecessary. The table holds 10*f(x) in Q12 over
+ * [0, 1] with 16 segments; interpolating in Q12 and shifting to Q31 returns
+ * the same 10*f units as kr55_softclip_q31. The 17 int16 entries (34 bytes)
+ * are const, so they live in flash. The largest value (31858) fits int16_t. */
+int64_t kr55_softclip_tom_q31(int64_t sample_q31)
+{
+    static const int16_t table[17] = {
+        0, 2557, 5096, 7601, 10054, 12441, 14749, 16965,
+        19080, 21086, 22978, 24753, 26408, 27944, 29363, 30666,
+        31858,
+    };
+    int negative = (sample_q31 < 0);
+    int64_t magnitude = negative ? -sample_q31 : sample_q31;
+    uint32_t m;
+    uint32_t index;
+    uint32_t frac;
+    int32_t v0;
+    int32_t v1;
+    int64_t value;
+
+    if (magnitude > (int64_t)INT32_MAX) {
+        magnitude = (int64_t)INT32_MAX;
+    }
+    m = (uint32_t)magnitude;
+    index = m >> 27;                /* 0..15, 16 segments */
+    frac = (m >> 11) & 0xFFFFu;     /* fraction within the segment */
+    v0 = table[index];
+    v1 = table[index + 1u];
+    value = (int64_t)v0 + (((int64_t)(v1 - v0) * (int64_t)frac) >> 16);
+    value <<= 19;                   /* Q12 of 10*f -> Q31 of 10*f */
+
+    return negative ? -value : value;
+}
+
 /* Asymmetric kick saturator: y = x + (a * x^2) >> 31 in Q31 units.
  *
  * a is about 0.195 in Q30. The squared term is even, so the second harmonic

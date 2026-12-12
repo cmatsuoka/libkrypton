@@ -71,12 +71,22 @@ static int32_t shaped_noise(struct kr55_env2 *env,
 }
 
 /* Body-voice shaper: drive the body into the symmetric soft clip, then undo
- * the table's 10x range with the voice scale. Used by the rimshot, the claves
- * and the toms. */
+ * the table's 10x range with the voice scale. Used by the claves. */
 static int32_t clip_shaped_body(struct kr55_voice *voice, int32_t body)
 {
     int64_t driven = kr55_mul_q31_gain(body, voice->shaper_drive_q16);
     int64_t shaped = kr55_softclip_q31(driven);
+
+    return kr55_sat_i64_to_i32(kr55_mul_q31_gain(shaped,
+                                                 voice->shaper_scale_q16));
+}
+
+/* The toms stay inside +/-1 at unity drive, so they use the compact [0, 1]
+ * clip table instead of the generic +/-3 curve. */
+static int32_t clip_shaped_tom_body(struct kr55_voice *voice, int32_t body)
+{
+    int64_t driven = kr55_mul_q31_gain(body, voice->shaper_drive_q16);
+    int64_t shaped = kr55_softclip_tom_q31(driven);
 
     return kr55_sat_i64_to_i32(kr55_mul_q31_gain(shaped,
                                                  voice->shaper_scale_q16));
@@ -307,7 +317,7 @@ int32_t kr55_engine_tom_process(struct kr55_voice *voice,
     int32_t body = kr55_body_idle(&voice->body)
                        ? 0
                        : kr55_body_process(&voice->body);
-    int32_t out = clip_shaped_body(voice, body);
+    int32_t out = clip_shaped_tom_body(voice, body);
     int32_t level = kr55_env2_level(&voice->body.env);
     int32_t gate;
     uint8_t upper_idle = 1;

@@ -422,6 +422,12 @@ void kr55_buses_process(struct kr55_buses *buses, struct kr55_bus_frame *frame);
  * kr55_softclip_init() first (kr55_init() does it). */
 int64_t kr55_softclip_q31(int64_t sample_q31);
 
+/* Compact soft clip for the toms. The tom body stays inside +/-1 at unity
+ * drive, so this uses a 16-segment [0, 1] table instead of the generic +/-3
+ * curve. It returns the same Q31 units as kr55_softclip_q31 (10x the curve,
+ * up to about 7.8 here); the table is a flash-resident static array. */
+int64_t kr55_softclip_tom_q31(int64_t sample_q31);
+
 /* Asymmetric kick saturator: y = x + (a * x^2) >> 31, evaluated in int64_t and
  * saturated to the Q31 range. The x^2 term adds even harmonics; it also adds a
  * DC term, which the kick voice removes with its DC blocker. New in this

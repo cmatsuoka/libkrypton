@@ -917,6 +917,57 @@ static int command_shaper(void)
         }
     }
 
+    /* Compact tom clip: the [0, 1] table must track the generic curve over
+     * the range the toms use, so a later change to the shared cubic cannot
+     * leave this table behind. The 17-entry table is coarser than the
+     * generic one, so allow half a percent of full scale. */
+    {
+        const int64_t tol = q31_one / 200;
+        const int64_t step = q31_one / 4096;
+        int64_t worst = 0;
+        int symmetric = 1;
+        int nonmono = 0;
+        int64_t prev;
+        int64_t x;
+
+        prev = kr55_softclip_tom_q31(0);
+        for (x = 0; x <= q31_one; x += step) {
+            int64_t tom = kr55_softclip_tom_q31(x);
+            int64_t diff = tom - kr55_softclip_q31(x);
+
+            if (diff < 0) {
+                diff = -diff;
+            }
+            if (diff > worst) {
+                worst = diff;
+            }
+            if (kr55_softclip_tom_q31(-x) != -tom) {
+                symmetric = 0;
+            }
+            if (tom < prev) {
+                nonmono = 1;
+            }
+            prev = tom;
+        }
+        printf("tom soft clip max deviation: %.4f%% of full scale\n",
+               100.0 * (double)worst / (double)q31_one);
+        if (worst > tol) {
+            fail("the tom soft clip drifts from the generic curve");
+        } else {
+            ok("the tom soft clip tracks the generic curve over [0, 1]");
+        }
+        if (symmetric == 0) {
+            fail("the tom soft clip is not symmetric");
+        } else {
+            ok("the tom soft clip is symmetric about zero");
+        }
+        if (nonmono != 0) {
+            fail("the tom soft clip is not monotonic");
+        } else {
+            ok("the tom soft clip is monotonic on [0, 1]");
+        }
+    }
+
     /* Asymmetric kick saturator. */
     {
         /* 50 Hz over 8820 samples is exactly 10 periods at 44.1 kHz, so the
