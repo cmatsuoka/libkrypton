@@ -408,12 +408,10 @@ falls.
              ┌───────────────────────────┐
   trigger ──>│ body (160→121/230→184 Hz) │──> (× env) ──> light clip ──┐
              └───────────────────────────┘                             │
-                                                                       ▼
-   sub-octave (×0.5) ─────────────────────────────────────────────────(+)
                                                                        │
-    ┌───────────┐                                                      ▼
-    │ red noise │──> HP 80 ──> LP 350 ──> (× noise env) ──────────────(+)
-    └───────────┘                                                      │
+             ┌───────────┐                                             ▼
+             │ red noise │──> HP 80 ──> LP 350 ──> (× noise env) ────>(+)
+             └───────────┘                                             │
                                                                        │
                             ┌──────────────────────────────────────────┘
                             ▼
@@ -429,7 +427,6 @@ falls.
 | body gain | 1.0 (Q16) | 1.0 (Q16) | level into the shaper |
 | clip drive | 1.0× (Q16) | 1.0× (Q16) | light diode branch |
 | clip scale | 0.105 (Q16) | 0.075 (Q16) | diffuse body, incl. placement |
-| sub-octave | off | 0.08 at ×0.5 | low bed under the body |
 | noise gain | 7.0 (Q16) | 8.75 (Q16) | red-noise bed level, incl. placement |
 | noise fast / slow decay | 30 / 450 ms fit | 30 / 450 ms fit | 85 % click + 15 % tail |
 | noise high-pass / low-pass | 80 Hz one-pole / 350 Hz | 80 Hz one-pole / 350 Hz | keeps the bed low and red |
@@ -453,8 +450,9 @@ tom-tom's general shape (the same
 fast/slow envelope, one-pole 80 Hz high-pass and 350 Hz low-pass) at a lower
 gain, so it stays a
 little quieter; the shared bed deliberately extends the audible end to ~726 ms
-rather than the capture's 366 ms. The low tom has no sub-octave: its former
-1 % mix was inaudible and only cost a second oscillator per sample. The
+rather than the capture's 366 ms. Neither tom has a sub-octave: the bass
+tom's former 1 % mix was inaudible, and the tom-tom's 8 % low bed was dropped
+so its body and red-noise bed carry the low end. The
 captures are matched
 without using their recorded levels, so the voice levels come from the
 post-clip gains: both toms carry their kit placement as a setup-folded factor
@@ -467,8 +465,7 @@ The body follows the same `struct kr55_body` swept sine as the congas but uses
 the optional **quadratic pitch bend** (`f = end + span·(1 − (t/T)²)`) instead of
 the one-pole exponential sweep: it holds the attack pitch and then drops
 faster, the shape both captures show. The light 3 % clip keeps the body diffuse.
-The sub-octave at half the swept pitch supplies the under-100 Hz content, and
-the red noise bed (a short click over a longer tail) is summed after the body
+The red noise bed (a short click over a longer tail) is summed after the body
 clip. The end gate follows the louder of the body and noise levels, so the
 noise tail is not cut at the body's earlier mark.
 
@@ -816,7 +813,7 @@ follow; their measured effect on the reference comparison is in
   the resonant network itself is not simulated.
 - **Tom bodies.** Both toms share the congas' Bridged-T circuit and are now
   modeled by the same generator: a swept sine through the light clip, with a
-  quadratic pitch bend, a sub-octave and a red-noise bed. The low tom is the
+  quadratic pitch bend and a red-noise bed. The low tom is the
   tom-tom path tuned lower rather than a separate voice; the captures' extra
   two-mode partials and broadband click are not reproduced (see below).
 - **Conga/tom independence.** The `c` line is the only shared control: the low

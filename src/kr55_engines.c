@@ -253,14 +253,13 @@ int32_t kr55_engine_conga_process(struct kr55_voice *voice,
 /* The toms share the congas' switched Bridged-T circuit but use the circuit's
  * light clipping branch. The body is a swept sine through the symmetric clip.
  * Both toms are the same generator: a low-clipped body with an optional
- * quadratic pitch bend, a sub-octave bed and a red-noise bed that tracks the
- * strike (a fast click over a long tail). The noise is the shared red-noise
- * bus through a per-voice one-pole high-pass and a low-pass biquad, shaped by
- * its own two-stage envelope. The low tom runs the same path at lower
- * frequencies and a lower noise gain; the fields that are zero simply disable
- * the optional sub, bend, noise or second mode. The end gate follows the
- * louder of the body and noise levels, so a noise tail is not cut at the
- * body's earlier mark. */
+ * quadratic pitch bend and a red-noise bed that tracks the strike (a fast
+ * click over a long tail). The noise is the shared red-noise bus through a
+ * per-voice one-pole high-pass and a low-pass biquad, shaped by its own
+ * two-stage envelope. The low tom runs the same path at lower frequencies and
+ * a lower noise gain; the fields that are zero simply disable the optional
+ * bend, noise or second mode. The end gate follows the louder of the body and
+ * noise levels, so a noise tail is not cut at the body's earlier mark. */
 static int32_t shaped_tom_noise(struct kr55_voice *voice,
                                 const struct kr55_bus_frame *bus)
 {
@@ -444,8 +443,8 @@ int32_t kr55_engine_claves_process(struct kr55_voice *voice,
 {
     struct kr55_body *body = &voice->body;
     (void)bus;
-    /* The claves is a fixed 2450 Hz tone: no sweep, bend, sub-octave or
-     * second mode, so skip the generic body's pitch and mode branches. */
+    /* The claves is a fixed 2450 Hz tone: no sweep, bend or second mode, so
+     * skip the generic body's pitch and mode branches. */
     int32_t sine = kr55_q15_to_q31(kr55_sine_interp(body->osc.phase));
     int32_t env = kr55_env2_process(&body->env);
     int32_t out;

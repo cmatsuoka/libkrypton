@@ -6,8 +6,9 @@ Additional sound generation optimization.
 
 - The low conga drops its inaudible noise attack (about 50 dB under the body)
   and no longer requests the noise bus.
-- The bass tom drops its inaudible 1 % sub-octave, skipping the second
-  oscillator per sample. The tom-tom keeps its sub.
+- The toms drop their sub-octave oscillators, skipping a second oscillator
+  per sample. The bass tom's 1 % mix was inaudible; the tom-tom now relies on
+  its body and red-noise bed for the low end.
 - The toms' 80 Hz noise high-pass is a lean one-pole instead of a biquad,
   keeping the noise bed with a gentler slope and less per-sample work.
 - The snare's bright rattle is bounded by a one-pole 11 kHz output low-pass,

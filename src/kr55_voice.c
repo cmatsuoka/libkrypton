@@ -84,8 +84,6 @@ struct kr55_voice_config {
     uint32_t metal_strike_attack_us; /* cymbal strike literal attack tau */
     int32_t metal_strike_gain_q16; /* cymbal low-band strike level */
 
-    int32_t sub_gain_q16;       /* body sub-oscillator mix, tom-tom only */
-    int32_t sub_ratio_q16;      /* body sub-oscillator frequency ratio (Q16) */
     uint32_t pitch_bend_us;     /* quadratic pitch-glide length, 0 = one-pole */
     uint32_t start_phase;       /* body phase loaded at trigger, 28-bit */
     uint32_t overshoot_hz;      /* extra strike pitch, 0 = off */
@@ -287,15 +285,14 @@ static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
         Q16_PERCENT(24), KR55_Q16_ONE
     },
     /* The bass tom is the tom-tom generator run lower: the same low-clipped
-     * body, quadratic pitch bend, sub-octave and red-noise bed. The Concrete
-     * low-tom capture matches the high tom's spectral shape at a ~0.65
-     * frequency scale, so the body sweeps 160 -> 121 Hz with a slower decay;
-     * its near-pure low tone also runs a much smaller sub-octave than the
-     * tom-tom. The noise bed keeps the tom-tom's general shape (same fast/slow
-     * envelope and high-/low-pass corners) but a lower gain, so it stays a
-     * little quieter. The 3.5x mix-placement trim is folded into the body
-     * scale and noise gain at setup, so the fitted levels stay separate and no
-     * per-sample trim is needed. */
+     * body, quadratic pitch bend and red-noise bed. The Concrete low-tom
+     * capture matches the high tom's spectral shape at a ~0.65 frequency
+     * scale, so the body sweeps 160 -> 121 Hz with a slower decay. The noise
+     * bed keeps the tom-tom's general shape (same fast/slow envelope and
+     * high-/low-pass corners) but a lower gain, so it stays a little quieter.
+     * The 3.5x mix-placement trim is folded into the body scale and noise gain
+     * at setup, so the fitted levels stay separate and no per-sample trim is
+     * needed. */
     [KRYPTON_INSTR_BASS_TOM] = {
         .engine = KR55_ENGINE_TOM,
         .f_start_hz = 160u,
@@ -320,22 +317,18 @@ static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
         .trim_q16 = Q16_PERCENT(350),
         .shaper_drive_q16 = Q16_PERCENT(100),
         .shaper_scale_q16 = Q16_PERCENT(3),
-        .sub_gain_q16 = 0,
-        .sub_ratio_q16 = (int32_t)(((int64_t)50 * KR55_Q16_ONE) / 100),
         .pitch_bend_us = 150000u
     },
     /* The tom-tom is the same circuit and engine, calibrated to an Electric
      * Druid tom-tom capture. The capture is not a clean tone: its ~200 Hz
      * energy is a diffuse two-mode ring over a strong low bed, so the body
-     * is run at a low 4 % clip scale with an 8 % sub-octave at half the
-     * swept pitch (116 -> 96 Hz) to supply the missing under-100 Hz content.
-     * The bed is the shared red noise through an 80 Hz high-pass and a
-     * 350 Hz low-pass (fast 30 ms / slow 450 ms, 85/15 %), summed after the
-     * body clip. The
-     * end gate follows the louder of body and noise, so the bed sets the
-     * ~726 ms audible end. The pitch still reads 221 -> 196 Hz by the harness
-     * method, the reference's upper mode, with the 2.5x mix-placement trim
-     * folded into the body scale and noise gain at setup. */
+     * is run at a low 4 % clip scale. The bed is the shared red noise through
+     * an 80 Hz high-pass and a 350 Hz low-pass (fast 30 ms / slow 450 ms,
+     * 85/15 %), summed after the body clip. The end gate follows the louder
+     * of body and noise, so the bed sets the ~726 ms audible end. The pitch
+     * still reads 221 -> 196 Hz by the harness method, the reference's upper
+     * mode, with the 2.5x mix-placement trim folded into the body scale and
+     * noise gain at setup. */
     [KRYPTON_INSTR_TOM_TOM] = {
         KR55_ENGINE_TOM,
         230u, 184u, 80000u,
@@ -346,8 +339,6 @@ static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
         (int32_t)(((int64_t)3200 * KR55_Q30_ONE) / 1000000), 38000u,
         Q16_PERCENT(350), Q16_PERCENT(250),
         Q16_PERCENT(100), Q16_PERCENT(3),
-        .sub_gain_q16 = Q16_PERCENT(8),
-        .sub_ratio_q16 = (int32_t)(((int64_t)50 * KR55_Q16_ONE) / 100),
         .pitch_bend_us = 105000u
     },
     /* The cowbell is the shared Ring2 bus shaped by a short two-stage
@@ -519,8 +510,6 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
                    config->env_fast_amp_q30, config->env_slow_amp_q30,
                    config->env_attack_us, sample_rate);
     kr55_body_set_start_phase(&voice->body, config->start_phase);
-    kr55_body_set_sub(&voice->body, config->sub_gain_q16,
-                      config->sub_ratio_q16);
     kr55_body_set_bend(&voice->body, config->pitch_bend_us, sample_rate);
     kr55_body_set_overshoot(&voice->body, config->overshoot_hz,
                             config->overshoot_us, sample_rate);
@@ -745,8 +734,8 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
                            config->gate_release_us, sample_rate);
         /* Fold the mix-placement trim into the two post-shaper linear gains
          * so it costs no per-sample multiply: the body scale multiplies the
-         * whole clipped body (sub-octave included) and the rattle gain the
-         * noise bed, both after their saturating stages. */
+         * whole clipped body and the rattle gain the noise bed, both after
+         * their saturating stages. */
         if (voice->trim_q16 != KR55_Q16_ONE) {
             voice->shaper_scale_q16 = kr55_mul_q16(voice->shaper_scale_q16,
                                                    voice->trim_q16);
