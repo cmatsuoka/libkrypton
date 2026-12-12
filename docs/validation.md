@@ -49,6 +49,11 @@ as a capture artifact rather than chased in the model.
   40 Hz to 16 kHz, over the first 0.5 s from the onset. The distance is the L1
   distance between the band vectors (0 = identical spectral shape, 2 =
   disjoint).
+- **Snare sub-100 Hz exclusion**: the snare capture carries a sub-100 Hz
+  pedestal that is a recording artifact rather than instrument content, so the
+  snare envelope distance is measured against the reference high-passed at
+  100 Hz and the snare spectral bands start at 100 Hz. The other voices use
+  the full 40 Hz–16 kHz band.
 - **T20 / T40**: time from the onset to fall 20 dB / 40 dB, measured with an
   RMS envelope. The window is 5 ms for the bass drum, 2 ms for the other
   sustained voices, and 1 ms for the rimshot and claves, matching the
@@ -76,8 +81,9 @@ its second-reference capture (0.088, 2.31 dB) close behind. The cymbal follows
 and air balance. The rimshot is next (0.130, 1.45 dB): the clamped-ring model
 removes the old trigger click but leaves a little more 200–800 Hz energy than
 the capture. Then the closed hat 0.278, the open hat 0.297 and the
-snare at 0.302, most of which is the capture's low-frequency pedestal rather
-than wrong noise color. The tom-tom is the clear outlier (0.768 against its
+snare at 0.342; the snare figure excludes the capture's sub-100 Hz artifact
+and is set mainly by the 3–8 kHz and air-band balance of the output path. The
+tom-tom is the clear outlier (0.768 against its
 Electric Druid capture, and 0.548 but a 9.31 dB envelope distance against the
 second-reference high tom), because its two-mode body and trigger click are
 not reproduced.
@@ -85,7 +91,7 @@ not reproduced.
 | Voice | Peak/centroid (Hz) sample / lib | T20 ms sample / lib | T40 ms sample / lib | Audible end ms sample / lib | Env dB | Spec L1 |
 |---|---:|---:|---:|---:|---:|---:|
 | Bass drum | 54 / 54 (peak) | 124 / 104 | 239 / 224 | 364 / 394 | 1.58 | 0.070 |
-| Snare | 1349 / 1611 (centroid) | 76 / 75 | 126 / 129 | 210 / 211 | 3.59 | 0.302 |
+| Snare | 1296 / 1701 (centroid) | 76 / 73 | 126 / 123 | 210 / 203 | 3.39 | 0.342 |
 | High conga | 192 / 191 (centroid) | 108 / 107 | 231 / 231 | 281 / 283 | 1.12 | 0.009 |
 | Cowbell | 3721 / 3684 (centroid) | 82 / 81 | 150 / 137 | 202 / 215 | 3.05 | 0.082 |
 | Rimshot | 553 / 520 (centroid) | 12 / 12 | 20 / 20 | 33 / 34 | 1.45 | 0.130 |
@@ -103,7 +109,9 @@ conga) and 0.92 dB / 0.072 (bass tom). The bass-drum peak is the first-50 ms
 FFT peak in 30 Hz–5 kHz; its T20/T40 use the 5 ms envelope described above.
 The library T20, T40 and audible-end values are the current
 `krypton_test --instruments` output; Env dB and Spec L1 come from the
-reference analysis. The snare, cowbell, rimshot, claves and tom-tom are
+reference analysis. The snare Env dB and Spec L1 are measured with the
+reference's sub-100 Hz content excluded, as described under Method. The snare,
+cowbell, rimshot, claves and tom-tom are
 broadband/multi-tone voices, so their centroid is the meaningful figure rather
 than a single noise peak.
 
@@ -123,15 +131,16 @@ capture's trim sets T40.
 
 | Band | Sample | Library |
 |---|---:|---:|
-| 0–200 Hz | 2.9 % | 0.6 % |
-| 200–800 Hz | 59.0 % | 62.1 % |
-| 800 Hz–3 kHz | 10.9 % | 9.4 % |
-| 3–8 kHz | 19.8 % | 19.6 % |
-| 8–22 kHz | 7.4 % | 8.2 % |
+| 100–200 Hz | 0.6 % | 0.0 % |
+| 200–800 Hz | 60.5 % | 65.8 % |
+| 800 Hz–3 kHz | 11.1 % | 5.9 % |
+| 3–8 kHz | 20.3 % | 10.0 % |
+| 8–22 kHz | 7.6 % | 18.3 % |
 
-The body/rattle balance and the 3–8 kHz region agree closely. The remaining
-differences are the reference's low-frequency pedestal and a small excess of
-library energy above 8 kHz.
+The capture's sub-100 Hz pedestal is excluded here, so the first band is
+100–200 Hz. The body share (200–800 Hz) is 5.3 points high. The remaining
+difference is the high-frequency split: the library places 10.0 % in 3–8 kHz
+and 18.3 % above 8 kHz against the capture's 20.3 % and 7.6 %.
 
 **Cowbell**
 
@@ -201,19 +210,16 @@ capture artifact rather than instrument content (see the snare in
   the strike (peak about 0.4 ms after the trigger, back to zero in roughly
   2 ms) before the body's first positive peak. The oscillator start phase is
   unchanged — the body still begins at the zero crossing.
-- **Snare**: the tuned body sits at the expected 248 → 237 Hz; the 200–800 Hz
-  share (the body) is about three points above the sample and the
-  800 Hz–3 kHz share differs by 1.5 points, while the rattle's 3–8 kHz share
-  matches (19.8 % vs 19.6 %) and both the reference noise plateau and its
-  later acceleration are reproduced (T20/T40 75/129 ms against 76/126 ms,
-  inside the ±5 % duration tolerance). Two known deltas remain: the library
-  carries 8.2 % above 8 kHz against the sample's 7.4 %, a small excess in the
-  noise edge; and the sample holds about 2.9 % of its energy below 200 Hz,
-  most of it in the final ~60 ms where the waveform becomes a small positive
-  DC pedestal at about −50 dBFS (the library has 0.6 %). The pedestal is a
-  capture artifact, not modeled, and it is the largest remaining time-domain
-  difference; with the narrow body line it accounts for most of the snare's
-  1/3-octave L1 of 0.302, while the octave-band table is otherwise close.
+- **Snare**: the tuned body sits at about 245 Hz (the reference sweeps
+  248 → 237 Hz), and the rattle decay is slightly shorter than the capture's
+  (T20/T40/end 73/123/203 ms against 76/126/210 ms, inside the ±5 %
+  tolerance). The capture's sub-100 Hz pedestal is excluded as a recording
+  artifact: with the reference high-passed at 100 Hz the envelope distance is
+  3.39 dB, and dropping the sub-100 Hz bands gives a 1/3-octave L1 of 0.342.
+  The body share (200–800 Hz) is 5.3 points high and the remaining spectral
+  delta is the output path above 3 kHz — the library holds 10.0 % in 3–8 kHz
+  and 18.3 % above 8 kHz against the capture's 20.3 % and 7.6 % — not the
+  low-frequency pedestal.
 - **Cowbell**: the 716/3826 Hz fundamentals, the 3110/4542 Hz sum and
   difference and the 2148/11480 Hz third harmonics are present. The
   1/3-octave L1 is 0.082 and the centroid is close (3684 vs 3721 Hz); T20
