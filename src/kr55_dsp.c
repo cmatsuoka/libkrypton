@@ -233,19 +233,6 @@ int32_t kr55_env2_process(struct kr55_env2 *env)
     return kr55_mul_q30_unsat(level, env->attack);
 }
 
-/* Pre-attack envelope level (fast + slow), the input end gates and idle logic
- * see, so a voice is not judged "silent" during its own attack. It was computed
- * by the last kr55_env2_process() call. */
-int32_t kr55_env2_level(const struct kr55_env2 *env)
-{
-    return env->level;
-}
-
-uint8_t kr55_env2_idle(const struct kr55_env2 *env)
-{
-    return (uint8_t)((env->fast == 0) && (env->slow == 0));
-}
-
 /* Phase increment for the current pitch-sweep state, interpolated between the
  * start and end increments. */
 static uint32_t body_inc(const struct kr55_body *body)
@@ -436,11 +423,6 @@ int32_t kr55_body_process(struct kr55_body *body)
     }
 
     return kr55_mul_q30_q31(env, sine);
-}
-
-uint8_t kr55_body_idle(const struct kr55_body *body)
-{
-    return kr55_env2_idle(&body->env);
 }
 
 /* End gate: open to unity while the input level is above the threshold, then

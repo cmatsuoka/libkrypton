@@ -194,9 +194,20 @@ int32_t kr55_env2_process(struct kr55_env2 *env);
 /* The envelope level without the attack ramp (fast + slow, Q30), for end
  * gates and idle logic that must not see the muted first samples. The value
  * is cached by kr55_env2_process(), so callers that need both the ramped
- * output and the level pay for the two-stage sum only once. */
-int32_t kr55_env2_level(const struct kr55_env2 *env);
-uint8_t kr55_env2_idle(const struct kr55_env2 *env);
+ * output and the level pay for the two-stage sum only once.
+ *
+ * Kept inline because the engines call these once or more per sample from
+ * another translation unit: there the call/return costs more than the load
+ * it wraps. */
+static inline int32_t kr55_env2_level(const struct kr55_env2 *env)
+{
+    return env->level;
+}
+
+static inline uint8_t kr55_env2_idle(const struct kr55_env2 *env)
+{
+    return (uint8_t)((env->fast == 0) && (env->slow == 0));
+}
 
 /* Body model: a sine-table oscillator whose phase increment sweeps
  * exponentially from a start frequency to an end frequency, scaled by the
@@ -258,7 +269,12 @@ void kr55_body_set_bend(struct kr55_body *body, uint32_t bend_us,
 void kr55_body_set_overshoot(struct kr55_body *body, uint32_t hz,
                              uint32_t tau_us, uint32_t sample_rate);
 int32_t kr55_body_process(struct kr55_body *body);
-uint8_t kr55_body_idle(const struct kr55_body *body);
+/* Inline for the same reason as kr55_env2_idle(): it is a per-sample call
+ * from the engines. */
+static inline uint8_t kr55_body_idle(const struct kr55_body *body)
+{
+    return kr55_env2_idle(&body->env);
+}
 
 /* End gate: a threshold comparator followed by a one-pole release and a voice
  * idle flag. The input is a Q30 level. While the level is at or above the
