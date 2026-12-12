@@ -477,6 +477,13 @@ struct kr55_voice {
     uint8_t rendered;       /* 1 once the voice rendered a sample since its trigger */
     uint8_t group;          /* panel volume group, fixed per instrument */
 
+    /* Engine process function, bound once at setup. This is called once per
+     * voice per sample, so a cached pointer spares the inner loop the
+     * load/range-check/jump-table of a switch; that is a measurable share of
+     * the block on the module's limited CPU. */
+    int32_t (*process)(struct kr55_voice *voice,
+                       const struct kr55_bus_frame *bus);
+
     /* Body voices: the swept sine oscillator and its two-stage envelope. */
     struct kr55_body body;
     /* Bass tom's upper resonant mode: a second swept sine, summed after the
@@ -664,7 +671,8 @@ int32_t kr55_voice_process(struct kr55_voice *voice,
 
 /* Per-engine trigger/process, called from kr55_voice.c. */
 void kr55_engine_kick_trigger(struct kr55_voice *voice);
-int32_t kr55_engine_kick_process(struct kr55_voice *voice);
+int32_t kr55_engine_kick_process(struct kr55_voice *voice,
+                                 const struct kr55_bus_frame *bus);
 void kr55_engine_snare_trigger(struct kr55_voice *voice);
 int32_t kr55_engine_snare_process(struct kr55_voice *voice,
                                   const struct kr55_bus_frame *bus);
@@ -681,7 +689,8 @@ void kr55_engine_rimshot_trigger(struct kr55_voice *voice);
 int32_t kr55_engine_rimshot_process(struct kr55_voice *voice,
                                     const struct kr55_bus_frame *bus);
 void kr55_engine_claves_trigger(struct kr55_voice *voice);
-int32_t kr55_engine_claves_process(struct kr55_voice *voice);
+int32_t kr55_engine_claves_process(struct kr55_voice *voice,
+                                   const struct kr55_bus_frame *bus);
 void kr55_engine_cymbal_trigger(struct kr55_voice *voice);
 int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
                                    const struct kr55_bus_frame *bus);

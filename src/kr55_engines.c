@@ -105,12 +105,16 @@ void kr55_engine_kick_trigger(struct kr55_voice *voice)
     kr55_env2_trigger(&voice->feed_env);
 }
 
-int32_t kr55_engine_kick_process(struct kr55_voice *voice)
+int32_t kr55_engine_kick_process(struct kr55_voice *voice,
+                                 const struct kr55_bus_frame *bus)
 {
-    int32_t body = kr55_body_process(&voice->body);
+    int32_t body;
     int32_t shaped;
     int32_t out;
     int64_t bleed;
+
+    (void)bus;
+    body = kr55_body_process(&voice->body);
 
     /* The saturator's even term is the measured second harmonic; because it
      * also biases the waveform upward, the DC blocker follows it. */
@@ -452,9 +456,11 @@ void kr55_engine_claves_trigger(struct kr55_voice *voice)
     kr55_end_gate_reset(&voice->gate);
 }
 
-int32_t kr55_engine_claves_process(struct kr55_voice *voice)
+int32_t kr55_engine_claves_process(struct kr55_voice *voice,
+                                   const struct kr55_bus_frame *bus)
 {
     struct kr55_body *body = &voice->body;
+    (void)bus;
     /* The claves is a fixed 2450 Hz tone: no sweep, bend, sub-octave or
      * second mode, so skip the generic body's pitch and mode branches. */
     int32_t sine = kr55_q15_to_q31(kr55_sine_interp(body->osc.phase));

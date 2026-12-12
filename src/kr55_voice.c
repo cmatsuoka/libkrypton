@@ -477,6 +477,42 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
         return;
     }
 
+    /* Bind the process function once; `engine` never changes after setup. */
+    switch (engine) {
+    case KR55_ENGINE_KICK:
+        voice->process = kr55_engine_kick_process;
+        break;
+    case KR55_ENGINE_SNARE:
+        voice->process = kr55_engine_snare_process;
+        break;
+    case KR55_ENGINE_CYMBAL:
+        voice->process = kr55_engine_cymbal_process;
+        break;
+    case KR55_ENGINE_CLOSED_HAT:
+        voice->process = kr55_engine_closed_hat_process;
+        break;
+    case KR55_ENGINE_OPEN_HAT:
+        voice->process = kr55_engine_open_hat_process;
+        break;
+    case KR55_ENGINE_CONGA:
+        voice->process = kr55_engine_conga_process;
+        break;
+    case KR55_ENGINE_TOM:
+        voice->process = kr55_engine_tom_process;
+        break;
+    case KR55_ENGINE_COWBELL:
+        voice->process = kr55_engine_cowbell_process;
+        break;
+    case KR55_ENGINE_RIMSHOT:
+        voice->process = kr55_engine_rimshot_process;
+        break;
+    case KR55_ENGINE_CLAVES:
+        voice->process = kr55_engine_claves_process;
+        break;
+    default:
+        break;
+    }
+
     kr55_body_init(&voice->body,
                    config->f_start_hz, config->f_end_hz, config->pitch_us,
                     config->env_fast_us, config->env_slow_us,
@@ -859,51 +895,9 @@ int32_t kr55_voice_process(struct kr55_voice *voice,
         return 0;
     }
 
-    switch (voice->engine) {
-    case KR55_ENGINE_KICK:
-        out = kr55_engine_kick_process(voice);
-        break;
-
-    case KR55_ENGINE_SNARE:
-        out = kr55_engine_snare_process(voice, bus);
-        break;
-
-    case KR55_ENGINE_CYMBAL:
-        out = kr55_engine_cymbal_process(voice, bus);
-        break;
-
-    case KR55_ENGINE_CLOSED_HAT:
-        out = kr55_engine_closed_hat_process(voice, bus);
-        break;
-
-    case KR55_ENGINE_OPEN_HAT:
-        out = kr55_engine_open_hat_process(voice, bus);
-        break;
-
-    case KR55_ENGINE_CONGA:
-        out = kr55_engine_conga_process(voice, bus);
-        break;
-
-    case KR55_ENGINE_TOM:
-        out = kr55_engine_tom_process(voice, bus);
-        break;
-
-    case KR55_ENGINE_COWBELL:
-        out = kr55_engine_cowbell_process(voice, bus);
-        break;
-
-    case KR55_ENGINE_RIMSHOT:
-        out = kr55_engine_rimshot_process(voice, bus);
-        break;
-
-    case KR55_ENGINE_CLAVES:
-        out = kr55_engine_claves_process(voice);
-        break;
-
-    default:
-        voice->active = 0;
-        return 0;
-    }
+    /* The pointer bound at setup keeps this per-voice, per-sample call from
+     * paying the switch's load/range-check/jump-table on a tight CPU. */
+    out = voice->process(voice, bus);
 
     voice->rendered = 1u;
 
