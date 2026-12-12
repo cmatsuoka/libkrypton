@@ -240,13 +240,6 @@ struct kr55_body {
     int64_t bend_step;      /* Q32 change applied to bend_value each sample */
     int64_t bend_accel;     /* Q32 change applied to bend_step each sample */
     int64_t bend_step0;     /* bend_step at pos 0, restored on retrigger */
-    /* Optional fast pitch overshoot at the strike, added on top of the sweep
-     * and decaying on its own short time constant. The bass tom uses it to
-     * start the first cycles above the swept pitch, which is the captured
-     * bright attack; every other body voice leaves it at zero. */
-    uint32_t inc_overshoot; /* extra phase increment at trigger */
-    int32_t overshoot;      /* Q30 state, 1.0 -> 0 */
-    int32_t overshoot_coef; /* Q30 one-pole rate */
 };
 
 void kr55_body_init(struct kr55_body *body,
@@ -259,8 +252,6 @@ void kr55_body_trigger(struct kr55_body *body);
 void kr55_body_set_start_phase(struct kr55_body *body, uint32_t phase);
 void kr55_body_set_bend(struct kr55_body *body, uint32_t bend_us,
                         uint32_t sample_rate);
-void kr55_body_set_overshoot(struct kr55_body *body, uint32_t hz,
-                             uint32_t tau_us, uint32_t sample_rate);
 int32_t kr55_body_process(struct kr55_body *body);
 /* Inline for the same reason as kr55_env2_idle(): it is a per-sample call
  * from the engines. */
@@ -535,11 +526,6 @@ struct kr55_voice {
 
     /* Body voices: the swept sine oscillator and its two-stage envelope. */
     struct kr55_body body;
-    /* Bass tom's upper resonant mode: a second swept sine, summed after the
-     * body's shaper so it keeps its own mode decay instead of fading with
-     * the clip. It is idle on every other voice. */
-    struct kr55_body upper;
-    int32_t upper_gain_q16;
     int32_t body_gain_q16;  /* body level before the shaper, Q16 */
 
     /* Snare rattle / conga attack: the shared noise bus, its per-voice

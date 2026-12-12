@@ -14,6 +14,9 @@ Additional sound generation optimization.
 - The tom body's soft clip uses a compact [0, 1] table instead of the generic
   ±3 curve, dropping the range reciprocal and restoring scale from the
   per-sample path.
+- The bass tom drops its upper resonant mode and strike pitch overshoot,
+  leaving one body per tom voice; the swept body and its clip carry the
+  whole sound.
 - The snare's bright rattle is bounded by a one-pole 11 kHz output low-pass,
   a cheaper roll-off than the biquad it replaces.
 - The snare drops its even-term shaper, soft clip and output DC blocker,
@@ -32,10 +35,10 @@ Additional sound generation optimization.
   gates have closed.
 - A two-stage envelope's per-sample path avoids the saturating level add.
 - The claves rings its fixed 2450 Hz body directly, skipping the generic
-  body's pitch and mode branches its table entry never uses.
+  body's pitch branch its table entry never uses.
 - Stages that idle before the rest of their voice—the snare body, the conga
-  attack, and the tom's second mode and noise bed—skip their generator and
-  filter once idle, feeding zero into the mix instead.
+  attack, and the tom's noise bed—skip their generator and filter once idle,
+  feeding zero into the mix instead.
 - Add `KRYPTON_OPEN_HAT_PRIORITY` to give the open hi-hat priority if
   both open and closeed hats are triggered in the same pattern column.
 

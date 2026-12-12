@@ -4760,7 +4760,7 @@ static int command_api(void)
     int before = failures;
 
     /* Version and count constants. */
-    if ((KRYPTON_VERSION_NUMBER != 0x000300u) ||
+    if ((KRYPTON_VERSION_NUMBER != 0x000400u) ||
         (KRYPTON_INSTR_COUNT != 12) || (KRYPTON_VOLUME_GROUP_COUNT != 6) ||
         (KRYPTON_RHYTHM_GROUP_COUNT != 16) || (KRYPTON_VARIATION_COUNT != 3) ||
         (KRYPTON_SWING_MODE_COUNT != 2) || (KRYPTON_PATTERN_MAX_STEPS != 32) ||

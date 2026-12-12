@@ -21,13 +21,12 @@
  *               low-passed noise attack (the low conga has none: its attack
  *               was inaudible, so a zero rattle gain skips it entirely).
  *   Tom:        the congas' swept body run through the light clipping branch,
- *               plus (bass tom) a short strike pitch overshoot for the bright
- *               first cycles, and a red noise bed from the shared noise bus
- *               with its own long two-stage envelope, bounded by an end gate
- *               that follows the louder of body and noise. Both toms share the
- *               bed's general shape; the bass tom runs it at a lower gain. The
- *               bass tom is the native tuning; the tom-tom is the higher
- *               switch position, calibrated to its own capture.
+ *               plus a red noise bed from the shared noise bus with its own
+ *               long two-stage envelope, bounded by an end gate that follows
+ *               the louder of body and noise. Both toms use the same generator
+ *               and execute identical per-sample code; the bass tom just runs
+ *               it lower with a quieter bed, while the tom-tom is the higher
+ *               switch position calibrated to its own capture.
  *   Cowbell:    the shared Ring2 bus (716/3826 Hz XOR plus dry) shaped by a
  *               short two-stage envelope, then bounded by a release fade.
  *   Rimshot:    a ~495 Hz bridged-T ring (Q ~ 5) clamped to a flat rail after
@@ -266,9 +265,9 @@ int32_t kr55_engine_conga_process(struct kr55_voice *voice,
  * quadratic pitch bend and a red-noise bed that tracks the strike (a fast
  * click over a long tail). The noise is the shared red-noise bus through a
  * per-voice one-pole high-pass and a low-pass biquad, shaped by its own
- * two-stage envelope. The low tom runs the same path at lower frequencies and
+ * two-stage envelope. The bass tom runs the same path at lower frequencies and
  * a lower noise gain; the fields that are zero simply disable the optional
- * bend, noise or second mode. The end gate follows the louder of the body and
+ * bend or noise. The end gate follows the louder of the body and
  * noise levels, so a noise tail is not cut at the body's earlier mark. */
 static int32_t shaped_tom_noise(struct kr55_voice *voice,
                                 const struct kr55_bus_frame *bus)
@@ -297,9 +296,6 @@ static int32_t shaped_tom_noise(struct kr55_voice *voice,
 void kr55_engine_tom_trigger(struct kr55_voice *voice)
 {
     kr55_body_trigger(&voice->body);
-    if (voice->upper_gain_q16 != 0) {
-        kr55_body_trigger(&voice->upper);
-    }
     kr55_end_gate_reset(&voice->gate);
     if (voice->rattle_gain_q16 != 0) {
         kr55_env2_trigger(&voice->noise_env);
@@ -311,27 +307,15 @@ void kr55_engine_tom_trigger(struct kr55_voice *voice)
 int32_t kr55_engine_tom_process(struct kr55_voice *voice,
                                 const struct kr55_bus_frame *bus)
 {
-    /* The body and its optional second mode can both decay before the noise
-     * bed, which is the long tail the end gate follows. Skip each once its
-     * own envelope has idled; a trigger resets them. */
+    /* The body can decay before the noise bed, which is the long tail the end
+     * gate follows. Skip it once its own envelope has idled; a trigger resets
+     * it. */
     int32_t body = kr55_body_idle(&voice->body)
                        ? 0
                        : kr55_body_process(&voice->body);
     int32_t out = clip_shaped_tom_body(voice, body);
     int32_t level = kr55_env2_level(&voice->body.env);
     int32_t gate;
-    uint8_t upper_idle = 1;
-
-    if (voice->upper_gain_q16 != 0) {
-        if (kr55_body_idle(&voice->upper) == 0) {
-            int32_t upper = kr55_body_process(&voice->upper);
-
-            out = kr55_sat_i64_to_i32((int64_t)out +
-                                      kr55_mul_q31_gain(
-                                          upper, voice->upper_gain_q16));
-        }
-        upper_idle = kr55_body_idle(&voice->upper);
-    }
 
     if (voice->rattle_gain_q16 != 0) {
         int32_t noise = 0;
@@ -355,7 +339,6 @@ int32_t kr55_engine_tom_process(struct kr55_voice *voice,
 
     if (((voice->gate.opened != 0u) && (voice->gate.idle != 0u)) ||
         (kr55_body_idle(&voice->body) &&
-         upper_idle &&
          ((voice->rattle_gain_q16 == 0) ||
           kr55_env2_idle(&voice->noise_env)) &&
          (voice->gate.idle != 0))) {
@@ -453,8 +436,8 @@ int32_t kr55_engine_claves_process(struct kr55_voice *voice,
 {
     struct kr55_body *body = &voice->body;
     (void)bus;
-    /* The claves is a fixed 2450 Hz tone: no sweep, bend or second mode, so
-     * skip the generic body's pitch and mode branches. */
+    /* The claves is a fixed 2450 Hz tone: no sweep or bend, so skip the
+     * generic body's pitch branch. */
     int32_t sine = kr55_q15_to_q31(kr55_sine_interp(body->osc.phase));
     int32_t env = kr55_env2_process(&body->env);
     int32_t out;

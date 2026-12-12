@@ -250,15 +250,11 @@ static uint32_t body_inc(const struct kr55_body *body)
     int64_t span;
 
     if (body->pitch == 0) {
-        return body->inc_end +
-               (uint32_t)(((int64_t)body->inc_overshoot *
-                           (int64_t)body->overshoot) >> 30);
+        return body->inc_end;
     }
     span = (int64_t)body->inc_start - (int64_t)body->inc_end;
 
-    return (uint32_t)((int64_t)body->inc_end + ((span * body->pitch) >> 30) +
-                      (((int64_t)body->inc_overshoot *
-                        (int64_t)body->overshoot) >> 30));
+    return (uint32_t)((int64_t)body->inc_end + ((span * body->pitch) >> 30));
 }
 
 void kr55_body_init(struct kr55_body *body,
@@ -291,9 +287,6 @@ void kr55_body_init(struct kr55_body *body,
     body->bend_step = 0;
     body->bend_accel = 0;
     body->bend_step0 = 0;
-    body->inc_overshoot = 0;
-    body->overshoot = 0;
-    body->overshoot_coef = 0;
 }
 
 void kr55_body_set_start_phase(struct kr55_body *body, uint32_t phase)
@@ -329,18 +322,6 @@ void kr55_body_set_bend(struct kr55_body *body, uint32_t bend_us,
     }
 }
 
-void kr55_body_set_overshoot(struct kr55_body *body, uint32_t hz,
-                             uint32_t tau_us, uint32_t sample_rate)
-{
-    if ((hz == 0u) || (tau_us == 0u)) {
-        body->inc_overshoot = 0;
-        body->overshoot_coef = 0;
-        return;
-    }
-    body->inc_overshoot = hz_to_inc(hz, sample_rate);
-    body->overshoot_coef = kr55_one_pole_coef_us(tau_us, sample_rate);
-}
-
 void kr55_body_trigger(struct kr55_body *body)
 {
     body->osc.phase = body->start_phase;
@@ -352,7 +333,6 @@ void kr55_body_trigger(struct kr55_body *body)
         body->bend_step = body->bend_step0;
     }
     body->pitch = Q30_ONE;
-    body->overshoot = Q30_ONE;
     kr55_env2_trigger(&body->env);
 }
 
@@ -398,12 +378,6 @@ int32_t kr55_body_process(struct kr55_body *body)
         (body->pitch_coef != 0)) {
         dec = kr55_mul_q30_unsat(body->pitch, body->pitch_coef);
         body->pitch = (dec == 0) ? 0 : body->pitch - dec;
-    }
-
-    /* The optional strike overshoot decays on its own short time constant. */
-    if ((body->overshoot != 0) && (body->overshoot_coef != 0)) {
-        dec = kr55_mul_q30_unsat(body->overshoot, body->overshoot_coef);
-        body->overshoot = (dec == 0) ? 0 : body->overshoot - dec;
     }
 
     return kr55_mul_q30_q31(env, sine);

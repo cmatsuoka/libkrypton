@@ -86,13 +86,6 @@ struct kr55_voice_config {
 
     uint32_t pitch_bend_us;     /* quadratic pitch-glide length, 0 = one-pole */
     uint32_t start_phase;       /* body phase loaded at trigger, 28-bit */
-    uint32_t overshoot_hz;      /* extra strike pitch, 0 = off */
-    uint32_t overshoot_us;      /* strike pitch decay time constant */
-    uint32_t upper_start_hz;    /* second body mode start, 0 = off */
-    uint32_t upper_end_hz;      /* second body mode settled pitch */
-    uint32_t upper_pitch_us;    /* second body mode sweep time constant */
-    uint32_t upper_decay_us;    /* second body mode decay time constant */
-    int32_t upper_gain_q16;     /* second body mode level after the clip */
     int32_t feed_gain_q16;      /* trigger feedthrough level, Q16 */
     int32_t rim_rail_q16;       /* rimshot clamp rail, fraction of full scale */
     uint32_t rim_hp_hz;         /* rimshot C80/R137 output high-pass corner */
@@ -511,19 +504,6 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
                    config->env_attack_us, sample_rate);
     kr55_body_set_start_phase(&voice->body, config->start_phase);
     kr55_body_set_bend(&voice->body, config->pitch_bend_us, sample_rate);
-    kr55_body_set_overshoot(&voice->body, config->overshoot_hz,
-                            config->overshoot_us, sample_rate);
-    if (config->upper_gain_q16 != 0) {
-        kr55_body_init(&voice->upper,
-                       config->upper_start_hz, config->upper_end_hz,
-                       config->upper_pitch_us,
-                       config->upper_decay_us, config->upper_decay_us,
-                       KR55_Q30_ONE, 0, config->env_attack_us, sample_rate);
-        /* Lock the mode to the body's third harmonic so the two add in phase
-         * instead of beating against each other. */
-        kr55_body_set_start_phase(&voice->upper, config->start_phase * 3u);
-        voice->upper_gain_q16 = config->upper_gain_q16;
-    }
 
     switch (engine) {
     case KR55_ENGINE_CYMBAL:
