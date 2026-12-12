@@ -677,7 +677,6 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
         break;
 
     case KR55_ENGINE_KICK:
-        kr55_dc_block_init(&voice->dc, 20u, sample_rate);
         /* Trigger feedthrough: a fast rise into the R3*C2 decay, summed at
          * the output as a short negative pulse (see the kick engine). */
         kr55_env2_set_times(&voice->feed_env, 1400u, 1400u, KR55_Q30_ONE, 0,

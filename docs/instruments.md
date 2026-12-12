@@ -134,15 +134,18 @@ frequency.
 `kr55_softclip_q31()` is a symmetric soft clip over [-3, 3], interpolated from a
 256-entry table. It can return up to ±10× full scale, so it returns `int64_t`.
 
-`kr55_kick_saturate()` is the asymmetric kick shaper:
+`kr55_kick_saturate()` is an asymmetric shaper primitive:
 
 ```text
 y = x + (a * x^2) >> 31          a ≈ 0.195
 ```
 
-The even `x^2` term adds the measured second harmonic, and it also biases the
-waveform upward. `struct kr55_dc_block` removes that offset with a one-pole
-tracker at a ~20 Hz corner.
+The even `x^2` term adds a second harmonic, and it also biases the waveform
+upward; `struct kr55_dc_block` removes that offset with a one-pole tracker at a
+~20 Hz corner. The bass drum previously used this pair; it now runs the body
+straight to the output (see [Bass drum engine](#bass-drum-engine)). The
+functions remain in the library for the shaper checks, and the DC blocker is
+still used by the snare and the tom-noise path.
 
 ### Noise and PRNG
 
@@ -235,15 +238,15 @@ corner is near 5.1 kHz at 44.1 kHz). The frame carries:
 
 ## Bass drum engine
 
-A swept sine body, an asymmetric saturator and a DC blocker, plus the trigger
-pulse that the non-inverting op-amp feeds through to the output:
+A swept sine body plus the trigger pulse that the non-inverting op-amp feeds
+through to the output:
 
 ```text
-             ┌───────────────┐   ┌──────────┐   ┌──────────┐
- trigger ───>│ body 59→54 Hz │──>│ saturate │──>│ DC block │──┐
-        │    └───────────────┘   └──────────┘   └──────────┘  │
-        │    ┌───────────────────────────┐                    ▼
-        └───>│ pulse 0.4 ms rise, 1.4 ms │───────────────────(+)──> voice
+             ┌───────────────┐
+ trigger ───>│ body 59→54 Hz │────────────────┐
+        │    └───────────────┘                │
+        │    ┌───────────────────────────┐    ▼
+        └───>│ pulse 0.4 ms rise, 1.4 ms │──>(+)──> voice
              └───────────────────────────┘
 ```
 
@@ -255,17 +258,17 @@ pulse that the non-inverting op-amp feeds through to the output:
 | fast decay | 120 ms fit | 90 % of the envelope, ~48 ms effective |
 | slow decay | 120 ms fit | 10 % of the envelope, shares the fast rate |
 | attack | 1.5 ms | amplitude ramp |
-| body gain | 0.83 (Q16) | level into the shaper |
-| saturator | a = 200/1024 ≈ 0.195 | second-harmonic drive |
-| DC blocker | 20 Hz | removes the saturator offset |
+| body gain | 0.83 (Q16) | level into the output |
 | trigger pulse | 0.4 ms rise / 1.4 ms decay, 2.8× feed gain (≈ −1.15× body peak) | feedthrough click |
 | trim | unity | fixed output trim |
 
 The decay is a fit parameter, so the effective time constant is about
 `0.4 * 120 ms ≈ 48 ms`, which is the single exponential measured from the
-reference. The saturator adds the measured second harmonic; the DC
-blocker that follows removes its offset. The voice idles when the body envelope
-ends.
+reference. The body runs directly to the output: the asymmetric saturator and
+the DC blocker that followed it were removed after A/B listening against a
+reference one-shot showed no audible difference (the measured settled-tail
+second harmonic was in fact weaker than the removed model's). The voice idles
+when the body envelope ends.
 
 The trigger pulse is the feedthrough path on the KLM-199 sheet: the trigger
 reaches the op-amp's non-inverting input through `C2`/`R3`, and the
@@ -273,11 +276,11 @@ Bridged-T gives unity feedback at DC, so a short negative pulse appears at the
 output. Its `R3·C2 ≈ 10 kΩ · 0.14 µF ≈ 1.4 ms` decay is the click heard at
 the strike; the reference waveform shows it as a negative lobe that peaks about
 0.4 ms after the trigger and returns to zero in roughly 2 ms, before the body's
-first positive peak. It is added after the body's saturator/DC path so it keeps
-its own shape, and it is not a change to the oscillator's start phase: the body
-still begins at the zero crossing and its later lobes match the reference. The
-feed envelope runs at a 2.8× gain; the pulse is short enough that it reaches
-the output rail, so it measures about −1.15× the body peak in the render.
+first positive peak. It is added after the body path so it keeps its own
+shape, and it is not a change to the oscillator's start phase: the body still
+begins at the zero crossing and its later lobes match the reference. The feed
+envelope runs at a 2.8× gain; the pulse is short enough that it reaches the
+output rail, so it measures about −1.15× the body peak in the render.
 
 See `docs/validation.md` for the measured envelope and spectral distances.
 
@@ -851,8 +854,10 @@ follow; their measured effect on the reference comparison is in
   corer"; the engine uses one clipped sine and an end gate as a behavioral
   equivalent.
 - **Bass drum.** The circuit is an op-amp Bridged-T; the engine uses a swept
-  sine plus an asymmetric saturator. The saturator models the off-center-bias
-  clipping, but the resonant network itself is not reproduced.
+  sine only. The asymmetric saturator and its DC blocker were removed after
+  A/B listening against a reference one-shot showed no audible difference, so
+  the off-center-bias clipping is not reproduced. The resonant network itself
+  is not reproduced.
 - **Noise source.** The circuit uses a reverse-biased transistor junction; the
   engine uses a digital xorshift PRNG. The two-pole "red" shaping matches the
   Sallen-Key slope, not the analog source.

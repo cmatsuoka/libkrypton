@@ -832,7 +832,7 @@ static int command_body(void)
 }
 
 /* Waveshapers: the symmetric soft clip, the asymmetric kick saturator and the
- * DC blocker that removes the saturator's offset from the kick path. */
+ * DC blocker that removes the saturator's offset. */
 static int command_shaper(void)
 {
     kr55_softclip_init();
@@ -1078,9 +1078,9 @@ static int command_shaper(void)
             ok("the DC blocker passes the kick body tone");
         }
 
-        /* The kick path: the saturator's offset must disappear after the
-         * blocker. Render 6 periods to settle (15 time constants), then
-         * average a further 10 whole periods. */
+        /* The saturator's offset must disappear after the blocker. Render 6
+         * periods to settle (15 time constants), then average a further 10
+         * whole periods. */
         kr55_dc_block_reset(&dc);
         for (k = 0; k < 5292L + 8820L; k++) {
             int32_t xi = (int32_t)(0.999 * 2147483647.0 *
@@ -5484,7 +5484,7 @@ static void usage(const char *program)
            "  --cowbell-src      confirm the Ring2 716/3826 sum/difference set\n"
            "  --noise            confirm the red-noise 3-8 kHz band is not starved\n"
            "  --shaper           verify the soft clip, the kick saturator and\n"
-           "                     the kick DC blocker\n"
+           "                     the DC blocker\n"
            "  --env              verify the two-stage envelope against its model\n"
            "  --gate             verify the end gate opens, closes and idles\n"
            "  --body             verify the swept body model\n"

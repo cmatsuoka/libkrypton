@@ -610,9 +610,6 @@ struct kr55_voice {
     struct kr55_biquad out_lp;
     struct kr55_end_gate gate;
 
-    /* Kick output shaping. */
-    struct kr55_dc_block dc;
-
     int32_t rattle_gain_q16; /* snare noise level, Q16 */
     int32_t feed_gain_q16;   /* trigger feedthrough level, Q16 */
     int32_t trim_q16;        /* fixed per-voice level, Q16 */

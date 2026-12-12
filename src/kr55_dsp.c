@@ -9,7 +9,7 @@
  *   - the two-stage exponential envelope (kr55_env2),
  *   - the end gate (kr55_end_gate),
  *   - the asymmetric kick saturator (kr55_kick_saturate) and the DC blocker
- *     that removes its offset from the kick path (kr55_dc_block),
+ *     that removes its offset (kr55_dc_block),
  *   - the swept sine body model (kr55_body), with the true-time-constant
  *     coefficient
  *     helper they share (kr55_one_pole_coef_us).
