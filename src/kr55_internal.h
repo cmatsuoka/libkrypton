@@ -90,11 +90,12 @@ struct kr55_sequencer;
  * in the image, and it is shared by every context and voice. */
 extern const int16_t kr55_sine_quad1[KR55_SINE_QUAD_SIZE];
 
-/* The full 1024-entry period, allocated and rebuilt from kr55_sine_quad1 the
- * first time a context is created. NULL until then (and if that allocation
- * fails, in which case lookups fall back to the quadrant, which is bit-exact
- * with the full table). The pointer is published only after the table is
- * complete. */
+/* The full 1024-entry period, allocated with one extra slot (and rebuilt from
+ * kr55_sine_quad1) the first time a context is created. The extra slot
+ * mirrors entry 0 so an interpolating lookup can read index + 1 without a
+ * wrap mask. NULL until then (and if that allocation fails, in which case
+ * lookups fall back to the quadrant, which is bit-exact with the full table).
+ * The pointer is published only after the table is complete. */
 extern int16_t *kr55_sine;
 
 /* Allocate and rebuild the full sine period. Idempotent. */

@@ -78,20 +78,38 @@ static void rebuild_sine(int16_t *table)
     for (i = 768u; i < KR55_SINE_TABLE_SIZE; i++) {
         table[i] = (int16_t)-kr55_sine_quad1[1024u - i];
     }
+    /* One extra slot mirrors entry 0, so an interpolating lookup can read
+     * table[index + 1] without a wrap mask at index 1023. */
+    table[KR55_SINE_TABLE_SIZE] = table[0];
 }
 
 /* Linear interpolation over the stored table. `phase` is 28-bit, so the top
  * ten bits select the entry and the low 18 bits are the fraction. The table
  * holds Q15 values, so the interpolation rounds back to Q15. The steepest
  * step is 201, so the 32-bit product with the fraction stays well inside an
- * int32_t. */
+ * int32_t. When the rebuilt table is present, the extra slot at
+ * KR55_SINE_TABLE_SIZE mirrors entry 0, so the second read needs no wrap
+ * mask and the lookup skips the per-entry kr55_sine_at checks. The flash
+ * quadrant remains the fallback when the allocation failed. */
 int16_t kr55_sine_interp(uint32_t phase)
 {
     uint32_t index = (phase >> 18) & 0x3FFu;
     uint32_t frac = phase & 0x3FFFFu;
-    int32_t a = kr55_sine_at(index);
-    int32_t b = kr55_sine_at((index + 1u) & 0x3FFu);
-    int32_t d = (b - a) * (int32_t)frac;
+    int32_t a;
+    int32_t b;
+    int32_t d;
+
+    if (kr55_sine != 0) {
+        const int16_t *table = kr55_sine;
+
+        a = table[index];
+        b = table[index + 1u];
+    } else {
+        a = kr55_sine_at(index);
+        b = kr55_sine_at((index + 1u) & 0x3FFu);
+    }
+
+    d = (b - a) * (int32_t)frac;
 
     return (int16_t)(a + ((d + (1 << 17)) >> 18));
 }
@@ -106,7 +124,8 @@ void kr55_sine_init(void)
     }
     initialized = 1;
 
-    table = (int16_t *)malloc((size_t)KR55_SINE_TABLE_SIZE * sizeof(int16_t));
+    table = (int16_t *)malloc(((size_t)KR55_SINE_TABLE_SIZE + 1u) *
+                              sizeof(int16_t));
     if (table == 0) {
         /* The quadrant in flash is bit-exact with the full table, so the
          * lookups fall back to it and the library still works. */
