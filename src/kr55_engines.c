@@ -51,18 +51,6 @@
 
 #include "kr55_internal.h"
 
-/* Snare shaper: the captured one-shot shows no railed samples, only a smooth
- * knee, and its half-cycle lobe peaks stay within about 15 % of each other,
- * so the even term ahead of the soft-clip LUT must stay mild (a ~ 0.5): it
- * adds the measured 2nd-harmonic line while the lobes keep the captured
- * balance. Heavier drive half-wave-rectifies the body and inverts the lobe
- * balance, which the measured one-shot does not have. The even term also
- * biases the waveform, which the voice removes with its DC blocker. */
-#define KR55_SNARE_CLIP_DRIVE_NUM 1
-#define KR55_SNARE_CLIP_DRIVE_DEN 1
-#define KR55_SNARE_SOFT_DIV 10
-#define KR55_SNARE_SAT_Q30 ((int32_t)(((int64_t)500 * KR55_Q30_ONE) / 1000))
-
 /* Snare rattle and conga attack: the shared noise bus through a per-voice
  * filter and envelope, scaled by the voice's fixed noise gain. */
 static int32_t shaped_noise(struct kr55_env2 *env,
@@ -141,7 +129,6 @@ void kr55_engine_snare_trigger(struct kr55_voice *voice)
     /* The rattle filters are cleared so a retrigger cannot leak the previous
      * hit's state into the new attack. */
     kr55_biquad_clear(&voice->noise_hp);
-    kr55_dc_block_reset(&voice->snare_dc);
     kr55_one_pole_reset(&voice->snare_lp);
     kr55_end_gate_reset(&voice->gate);
 }
@@ -153,7 +140,6 @@ int32_t kr55_engine_snare_process(struct kr55_voice *voice,
     int32_t gate;
     int64_t body64;
     int64_t mixed;
-    int64_t shaped;
     int32_t shaped_q31;
     uint8_t body_idle;
     int32_t body = 0;
@@ -175,16 +161,10 @@ int32_t kr55_engine_snare_process(struct kr55_voice *voice,
     body64 = kr55_mul_q31_gain(body, voice->body_gain_q16);
     mixed = body64 + (int64_t)rattle;
 
-    /* The even term ahead of the shaper, then the soft knee at 1.25x drive
-     * rescaled to a soft rail; only a saturating clamp finally limits the
-     * rarest co-peaks. */
-    shaped = mixed
-        + ((((mixed * mixed) >> 31) * (int64_t)KR55_SNARE_SAT_Q30) >> 30);
-    shaped = kr55_softclip_q31(shaped * KR55_SNARE_CLIP_DRIVE_NUM
-                               / KR55_SNARE_CLIP_DRIVE_DEN);
-    shaped_q31 = kr55_sat_i64_to_i32(shaped / (int64_t)KR55_SNARE_SOFT_DIV);
-
-    shaped_q31 = kr55_dc_block_process(&voice->snare_dc, shaped_q31);
+    /* The even-term shaper, soft clip and DC blocker were removed after A/B
+     * listening against the reference snare one-shot: no audible difference.
+     * The mixed body + rattle now goes straight to a symmetric clamp. */
+    shaped_q31 = kr55_sat_i64_to_i32(mixed);
     shaped_q31 = kr55_one_pole_process(&voice->snare_lp, shaped_q31);
 
     /* The end gate follows the rattle envelope: it opens on the trigger and
@@ -527,7 +507,7 @@ static void cymbal_components(struct kr55_voice *voice, int32_t src,
 
     rect_dc = kr55_abs_i32(src);
     rect_dc = kr55_biquad_process(&voice->out_lp, rect_dc);
-    rect_dc = kr55_dc_block_process(&voice->snare_dc, rect_dc);
+    rect_dc = kr55_dc_block_process(&voice->rect_dc, rect_dc);
 
     *ting_src_out = ting_src;
     *bed_out = bed;
@@ -617,7 +597,7 @@ void kr55_engine_cymbal_trigger(struct kr55_voice *voice)
     kr55_biquad_clear(&voice->metal_body_nonlinear_hp);
     kr55_biquad_clear(&voice->metal_diff_hp);
     kr55_biquad_clear(&voice->out_lp);
-    kr55_dc_block_reset(&voice->snare_dc);
+    kr55_dc_block_reset(&voice->rect_dc);
     kr55_end_gate_reset(&voice->gate);
 #ifdef KRYPTON_RENDER_LTI
     voice->lti_pos = 0u;

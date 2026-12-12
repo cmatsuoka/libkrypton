@@ -602,10 +602,10 @@ struct kr55_voice {
     int32_t metal_attack_coef_q30;
     uint8_t metal_decay_started;
 
-    /* Snare asymmetric saturator bias removal, output roll-off and end fade.
+    /* Cymbal rectifier DC removal, snare output roll-off and end fade.
      * The conga reuses noise_env/out_lp/rattle_gain for its low-passed noise
      * attack, so the snare-only fields stay idle for the other engine. */
-    struct kr55_dc_block snare_dc;
+    struct kr55_dc_block rect_dc;
     struct kr55_one_pole snare_lp;
     struct kr55_biquad out_lp;
     struct kr55_end_gate gate;

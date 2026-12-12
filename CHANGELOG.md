@@ -12,6 +12,9 @@ Additional sound generation optimization.
   keeping the noise bed with a gentler slope and less per-sample work.
 - The snare's bright rattle is bounded by a one-pole 11 kHz output low-pass,
   a cheaper roll-off than the biquad it replaces.
+- The snare drops its even-term shaper, soft clip and output DC blocker,
+  going straight to a symmetric clamp; A/B listening against a reference
+  one-shot showed no audible difference.
 - Fold an envelope's slow decay into the fast one when both stages share a
   rate, skipping the slow term's per-sample decay and multiply for the kick,
   bass tom and conga bodies.

@@ -142,10 +142,11 @@ y = x + (a * x^2) >> 31          a ≈ 0.195
 
 The even `x^2` term adds a second harmonic, and it also biases the waveform
 upward; `struct kr55_dc_block` removes that offset with a one-pole tracker at a
-~20 Hz corner. The bass drum previously used this pair; it now runs the body
-straight to the output (see [Bass drum engine](#bass-drum-engine)). The
-functions remain in the library for the shaper checks, and the DC blocker is
-still used by the snare and the tom-noise path.
+~20 Hz corner. The bass drum previously used this pair, and the snare used its
+own even-term/soft-clip shaper; both now run without them (see the engine
+sections). The functions remain in the library for the shaper checks, and the
+DC blocker is still used by the cymbal's rectified control and the tom-noise
+path.
 
 ### Noise and PRNG
 
@@ -286,8 +287,8 @@ See `docs/validation.md` for the measured envelope and spectral distances.
 
 ## Snare engine
 
-A pitched body plus a bright filtered-noise rattle, followed by the output
-shaper, one-pole output roll-off and end gate:
+A pitched body plus a bright filtered-noise rattle, followed by a symmetric
+clamp, one-pole output roll-off and end gate:
 
 ```text
                ┌──────────────────┐
@@ -299,7 +300,7 @@ shaper, one-pole output roll-off and end gate:
                                                                 │
                ┌────────────────────────────────────────────────┘
                ▼
-           even term ──> softclip ──> DC block ──> LP 11kHz ──> end gate ──> voice
+     symmetric clamp ──> LP 11kHz ──> end gate ──> voice
 ```
 
 | Parameter | Value | Meaning |
@@ -314,9 +315,7 @@ shaper, one-pole output roll-off and end gate:
 | rattle slow decay | 230 ms fit | 75 % of the rattle envelope |
 | rattle high-pass | 600 Hz | noise shaping |
 | rattle gain | 0.45 (Q16) | body/rattle balance |
-| shaper even term | 0.5 (Q30) | mild second-harmonic drive |
-| shaper rescale | ÷10 | undoes the soft-clip table scale |
-| output DC blocker | 20 Hz | removes the shaper offset |
+| output clamp | symmetric | limits the rarest co-peaks |
 | output low-pass | 11 kHz, one-pole | bounds the bright top |
 | gate threshold | 380000/10^6 ≈ −8.4 dB | closes after the rattle plateau |
 | gate release | 76 ms fit | ~30 ms effective fade after the gate closes |
@@ -324,12 +323,13 @@ shaper, one-pole output roll-off and end gate:
 
 The rattle uses `noise_raw`, the unfiltered white source, through its own
 high-pass and its own two-stage envelope. The body and rattle are summed in
-64-bit precision, driven through a mild even term and the symmetric soft clip,
-then DC-blocked and low-passed by a one-pole roll-off. The end gate follows the
-rattle envelope: it opens on the trigger and closes once the tail falls below
-the threshold, releasing the whole voice. That acceleration supplies the
-measured T20/T40 and the bounded tail; the body envelope alone cannot produce
-it.
+64-bit precision and clamped symmetrically, then low-passed by a one-pole
+roll-off. The even-term shaper, soft clip and DC blocker were removed after
+A/B listening against a reference one-shot showed no audible difference. The
+end gate follows the rattle envelope: it opens on the trigger and closes once
+the tail falls below the threshold, releasing the whole voice. That
+acceleration supplies the measured T20/T40 and the bounded tail; the body
+envelope alone cannot produce it.
 
 The voice idles only when the body envelope, the rattle envelope and the gate
 are all idle.

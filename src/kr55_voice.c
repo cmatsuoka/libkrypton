@@ -600,7 +600,7 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
                           voice->metal_body_nonlinear_gain_q16);
         kr55_biquad_set_lowpass(&voice->out_lp, config->out_lp_hz,
                                 sample_rate);
-        kr55_dc_block_init(&voice->snare_dc, 20u, sample_rate);
+        kr55_dc_block_init(&voice->rect_dc, 20u, sample_rate);
         kr55_end_gate_init(&voice->gate, config->gate_threshold_q30,
                            config->gate_release_us, sample_rate);
         voice->metal_slow_gain_q16 = config->metal_slow_gain_q16;
@@ -695,7 +695,6 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
         kr55_biquad_set_highpass(&voice->noise_hp, config->noise_hp_hz,
                                  sample_rate);
         kr55_biquad_scale(&voice->noise_hp, voice->rattle_gain_q16);
-        kr55_dc_block_init(&voice->snare_dc, 20u, sample_rate);
         kr55_one_pole_init(&voice->snare_lp, config->out_lp_hz, sample_rate);
         kr55_end_gate_init(&voice->gate, config->gate_threshold_q30,
                            config->gate_release_us, sample_rate);
