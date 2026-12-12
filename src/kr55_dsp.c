@@ -188,6 +188,16 @@ int32_t kr55_env2_process(struct kr55_env2 *env)
     int32_t slow_term;
     int32_t level;
 
+    /* An idle envelope has nothing left to decay. Short envelopes (the kick's
+     * trigger feedthrough, a conga attack) would otherwise be called for the
+     * rest of a long voice tail and return zero after a wasted multiply. The
+     * attack ramp is deliberately not advanced: a retrigger resets it, and no
+     * caller reads it while both decay states are zero. */
+    if ((env->fast == 0) && (env->slow == 0)) {
+        env->level = 0;
+        return 0;
+    }
+
     /* One-pole decay toward zero: value -= value * coef. The state x rate
      * product stays in int64_t inside the non-saturating multiply. Once the product rounds
      * to zero the tail is far below audibility, so the decay snaps to zero

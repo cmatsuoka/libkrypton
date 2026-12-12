@@ -108,11 +108,16 @@ int32_t kr55_engine_kick_process(struct kr55_voice *voice,
      * whole tail. The body is a pure sine and carries no DC, so nothing needs
      * blocking. */
 
-    /* Add the trigger feedthrough after the body path. The negative pulse is
-     * the trigger polarity. */
-    bleed = kr55_mul_q31_gain(((int64_t)kr55_env2_process(&voice->feed_env))
-                                  << 1,
-                              voice->feed_gain_q16);
+    /* The feedthrough is a ~2 ms pulse; once its envelope has idled it can
+     * only return zero, so skip the envelope and gain for the body's long
+     * tail. A trigger re-arms it. */
+    if (kr55_env2_idle(&voice->feed_env) == 0) {
+        bleed = kr55_mul_q31_gain(
+            ((int64_t)kr55_env2_process(&voice->feed_env)) << 1,
+            voice->feed_gain_q16);
+    } else {
+        bleed = 0;
+    }
 
     if (kr55_body_idle(&voice->body)) {
         voice->active = 0;

@@ -15,6 +15,9 @@ Additional sound generation optimization.
 - The snare drops its even-term shaper, soft clip and output DC blocker,
   going straight to a symmetric clamp; A/B listening against a reference
   one-shot showed no audible difference.
+- An idle two-stage envelope returns without running its attack ramp or
+  decay terms, so short envelopes carried through a long voice tail cost
+  nothing.
 - Fold an envelope's slow decay into the fast one when both stages share a
   rate, skipping the slow term's per-sample decay and multiply for the kick,
   bass tom and conga bodies.
