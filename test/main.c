@@ -2749,17 +2749,108 @@ static int command_simultaneous(void)
     krypton_trigger(handle, KRYPTON_INSTR_OPEN_HAT, 127u);
     krypton_trigger(handle, KRYPTON_INSTR_CLOSED_HAT, 127u);
     krypton_process(handle, buf, frames);
+#if KR55_OPEN_HAT_PRIORITY
+    if ((ctx->voices[KRYPTON_INSTR_OPEN_HAT].active == 0u) ||
+        (ctx->voices[KRYPTON_INSTR_CLOSED_HAT].active != 0u)) {
+        fail("a same-frame open/closed hat hit kept both hats");
+    } else {
+        ok("a same-frame open/closed hat hit plays the open hat only");
+    }
+#else
     if ((ctx->voices[KRYPTON_INSTR_OPEN_HAT].active == 0u) ||
         (ctx->voices[KRYPTON_INSTR_CLOSED_HAT].active == 0u)) {
         fail("a same-frame open/closed hat hit does not ring both hats");
     } else {
         ok("a same-frame open/closed hat hit rings both hats");
     }
+#endif
 
     free(buf);
     krypton_destroy_context(handle);
     return failures == 0 ? 0 : 1;
 }
+
+/* The open-hat priority build arbitrates a same-frame open/closed hat pair
+ * down to the open hat, one voice instead of two. Check both trigger
+ * orders, and that the sequential rules survive the arbitration: a closed
+ * hit still cuts a ringing open tail, and an open hit leaves a ringing
+ * closed hat's decay alone. */
+#if KR55_OPEN_HAT_PRIORITY
+static int command_hat_priority(void)
+{
+    const uint32_t fs = KRYPTON_DEFAULT_SAMPLE_RATE;
+    const size_t frames = (size_t)fs / 100u;
+    krypton_context handle = krypton_create_context(fs);
+    struct kr55_context_s *ctx = (struct kr55_context_s *)handle;
+    int16_t *buf;
+
+    if (ctx == 0) {
+        fail("could not create the hat priority context");
+        return 1;
+    }
+    buf = (int16_t *)malloc(frames * 2u * sizeof(int16_t));
+    if (buf == 0) {
+        fail("out of memory in the hat priority check");
+        krypton_destroy_context(handle);
+        return 1;
+    }
+
+    /* Closed fired first, open lands in the same frame: the open trigger
+     * releases the closed voice before it renders one sample. */
+    krypton_reset(handle);
+    krypton_trigger(handle, KRYPTON_INSTR_CLOSED_HAT, 127u);
+    krypton_trigger(handle, KRYPTON_INSTR_OPEN_HAT, 127u);
+    krypton_process(handle, buf, frames);
+    if ((ctx->voices[KRYPTON_INSTR_OPEN_HAT].active == 0u) ||
+        (ctx->voices[KRYPTON_INSTR_CLOSED_HAT].active != 0u)) {
+        fail("a closed-then-open same-frame pair kept the closed hat");
+    } else {
+        ok("a closed-then-open same-frame pair plays the open hat only");
+    }
+
+    /* Open fired first, closed lands in the same frame: the closed trigger
+     * is skipped outright. */
+    krypton_reset(handle);
+    krypton_trigger(handle, KRYPTON_INSTR_OPEN_HAT, 127u);
+    krypton_trigger(handle, KRYPTON_INSTR_CLOSED_HAT, 127u);
+    krypton_process(handle, buf, frames);
+    if ((ctx->voices[KRYPTON_INSTR_OPEN_HAT].active == 0u) ||
+        (ctx->voices[KRYPTON_INSTR_CLOSED_HAT].active != 0u) ||
+        (ctx->voices[KRYPTON_INSTR_OPEN_HAT].cutting != 0u)) {
+        fail("an open-then-closed same-frame pair kept the closed hat");
+    } else {
+        ok("an open-then-closed same-frame pair plays the open hat only");
+    }
+
+    /* A later closed hit still cuts a ringing open tail. */
+    krypton_reset(handle);
+    krypton_trigger(handle, KRYPTON_INSTR_OPEN_HAT, 127u);
+    krypton_process(handle, buf, 64u);
+    krypton_trigger(handle, KRYPTON_INSTR_CLOSED_HAT, 127u);
+    if ((ctx->voices[KRYPTON_INSTR_CLOSED_HAT].active == 0u) ||
+        (ctx->voices[KRYPTON_INSTR_OPEN_HAT].cutting == 0u)) {
+        fail("the open-hat priority build lost the closed-hat reset");
+    } else {
+        ok("a later closed hit still releases a ringing open tail");
+    }
+
+    /* An open hit over a ringing closed hat leaves the decay alone. */
+    krypton_reset(handle);
+    krypton_trigger(handle, KRYPTON_INSTR_CLOSED_HAT, 127u);
+    krypton_process(handle, buf, 64u);
+    krypton_trigger(handle, KRYPTON_INSTR_OPEN_HAT, 127u);
+    if ((ctx->voices[KRYPTON_INSTR_CLOSED_HAT].active == 0u) ||
+        (ctx->voices[KRYPTON_INSTR_OPEN_HAT].active == 0u)) {
+        fail("an open hit interrupted a ringing closed hat");
+    } else {
+        ok("an open hit over a ringing closed hat leaves the decay alone");
+    }
+
+    free(buf);
+    krypton_destroy_context(handle);
+    return failures == 0 ? 0 : 1;
+}
+#endif /* KR55_OPEN_HAT_PRIORITY */
 
 static int command_silence(const char *path)
 {
@@ -4811,32 +4902,15 @@ static int command_api(void)
         }
 
         /* The hats each have their own VCA off the shared Ring1 source and
-         * one summed output stage: hats fired together ring as one accent, an
-         * open hit leaves a closed hat's own decay alone, and only a closed
-         * hit releases the open hat's flip-flop. The tail cases render a few
-         * frames first so the hat under test is a real tail and not a
-         * coincident hit. */
+         * one summed output stage: an open hit leaves a closed hat's own
+         * decay alone, and only a closed hit releases the open hat's
+         * flip-flop. The tail cases render a few frames first so the hat
+         * under test is a real tail and not a coincident hit; the same-frame
+         * pair rules live in --simultaneous and, for the open-hat priority
+         * build, in --hats-priority. */
         {
             int hats_before = failures;
             int16_t tail_frames[128u];
-
-            krypton_reset(ctx);
-            krypton_trigger(ctx, KRYPTON_INSTR_CLOSED_HAT, 127u);
-            krypton_trigger(ctx, KRYPTON_INSTR_OPEN_HAT, 127u);
-            if ((internal->voices[KRYPTON_INSTR_CLOSED_HAT].active == 0u) ||
-                (internal->voices[KRYPTON_INSTR_OPEN_HAT].active == 0u) ||
-                (internal->voices[KRYPTON_INSTR_OPEN_HAT].cutting != 0u)) {
-                fail("coincident hats did not ring together");
-            }
-
-            krypton_reset(ctx);
-            krypton_trigger(ctx, KRYPTON_INSTR_OPEN_HAT, 127u);
-            krypton_trigger(ctx, KRYPTON_INSTR_CLOSED_HAT, 127u);
-            if ((internal->voices[KRYPTON_INSTR_CLOSED_HAT].active == 0u) ||
-                (internal->voices[KRYPTON_INSTR_OPEN_HAT].active == 0u) ||
-                (internal->voices[KRYPTON_INSTR_OPEN_HAT].cutting != 0u)) {
-                fail("coincident hats did not ring together");
-            }
 
             krypton_reset(ctx);
             krypton_trigger(ctx, KRYPTON_INSTR_CLOSED_HAT, 127u);
@@ -4857,7 +4931,7 @@ static int command_api(void)
             }
 
             if (failures == hats_before) {
-                ok("coincident hats ring together, a closed hit releases the open tail");
+                ok("an open hit leaves a closed hat alone, a closed hit releases the open tail");
             }
         }
     }
@@ -5419,6 +5493,10 @@ static void usage(const char *program)
            "  --hats             confirm a closed-hat trigger cuts an open tail\n"
            "  --simultaneous     verify the conga/tom and hat simultaneous-voice\n"
            "                     rules\n"
+#if KR55_OPEN_HAT_PRIORITY
+           "  --hats-priority    verify the size-mode open-hat arbitration of a\n"
+           "                     same-frame hat pair\n"
+#endif
            "  --mixer            verify the group and instrument gains, pans,\n"
            "                     master volume, output saturation and centre\n"
            "                     delivery\n"
@@ -5498,6 +5576,11 @@ int main(int argc, char **argv)
     if (strcmp(command, "--simultaneous") == 0) {
         return command_simultaneous();
     }
+#if KR55_OPEN_HAT_PRIORITY
+    if (strcmp(command, "--hats-priority") == 0) {
+        return command_hat_priority();
+    }
+#endif
     if (strcmp(command, "--mixer") == 0) {
         return command_mixer();
     }

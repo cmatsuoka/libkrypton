@@ -115,6 +115,14 @@ open hit never interrupts a closed hat's own decay. The decoded congas and
 toms never fire against each other. The gating matters for host triggers and
 for tails that outlive a step or a pattern change.
 
+Size-constrained builds may define `KRYPTON_OPEN_HAT_PRIORITY`: a hat pair
+that fires in the same frame then drops the closed hat and plays the open hat
+only, spending one envelope and VCA instead of two on the steps that decode
+both hats. The arbitration is frame-exact and order independent — a trigger
+that lands in a later frame is untouched, so a later closed hit still cuts a
+ringing open tail, and a ringing closed hat's decay is never interrupted.
+The default build keeps the hardware's both-hats accent.
+
 **Velocity** is accepted and discarded on the trigger entry point. Any value
 triggers identically; `velocity = 0` is reserved for the gated voices if any
 are added later. This is deliberate: the KR-55's trigger line has no level

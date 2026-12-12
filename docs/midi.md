@@ -159,7 +159,9 @@ Host triggers obey the same voice-sharing rules as the pattern sequencer:
   tom + tom tom remain legal.
 - The hats each have their own VCA off the shared Ring1 source, so hats fired
   together ring as one accent. A later closed hat releases a ringing open hat;
-  an open hat never interrupts a closed hat's decay.
+  an open hat never interrupts a closed hat's decay. In a build compiled with
+  `KRYPTON_OPEN_HAT_PRIORITY` a same-frame pair plays the open hat only (see
+  [api](api.md#single-voice-trigger)).
 
 The trigger can be used for manual drums and to layer a host's own events over
 the running sequencer. See [api](api.md#single-voice-trigger) for the trigger

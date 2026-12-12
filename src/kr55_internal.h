@@ -31,6 +31,19 @@
 #define KR55_FX_REVERB 0
 #endif
 
+/* The open-hat priority arbitration is optional for the same reason. Define
+ * KRYPTON_OPEN_HAT_PRIORITY when building for a size-constrained target: a
+ * same-frame open/closed hat pair then renders the open hat only, one voice
+ * instead of two, for the intro and fill steps that decode both hats. The
+ * arbitration is frame-exact and order independent, the sequential
+ * closed-hat reset of a ringing open tail keeps working, and the default
+ * build keeps the hardware's both-hats accent. Pass the flag in CFLAGS. */
+#if defined(KRYPTON_OPEN_HAT_PRIORITY)
+#define KR55_OPEN_HAT_PRIORITY 1
+#else
+#define KR55_OPEN_HAT_PRIORITY 0
+#endif
+
 /* Number of comb and allpass lines in each channel of the reverb. */
 #define KR55_REVERB_COMBS 8
 #define KR55_REVERB_ALLPASSES 4

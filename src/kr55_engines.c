@@ -229,12 +229,14 @@ int32_t kr55_engine_conga_process(struct kr55_voice *voice,
         /* The attack is a few milliseconds long. Once its envelope has
          * idled the filter and envelope only produce zero, so skip them for
          * the rest of the body's long tail. A trigger re-arms and clears
-         * them. */
-        if (kr55_env2_idle(&voice->noise_env) == 0) {
+         * them. The idle state is read once and refreshed only after the
+         * attack actually runs. */
+        noise_idle = kr55_env2_idle(&voice->noise_env);
+        if (noise_idle == 0) {
             attack = shaped_noise(&voice->noise_env, &voice->out_lp,
                                   bus, 0);
+            noise_idle = kr55_env2_idle(&voice->noise_env);
         }
-        noise_idle = kr55_env2_idle(&voice->noise_env);
     }
 
     mixed = kr55_mul_q31_gain(body, voice->body_gain_q16)

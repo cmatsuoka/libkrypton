@@ -486,6 +486,18 @@ static int is_tail(struct kr55_context_s *ctx, krypton_instr instr)
     return (voice->active != 0u) && (voice->rendered != 0u);
 }
 
+#if KR55_OPEN_HAT_PRIORITY
+/* The negated twin of is_tail(): true while an instrument was keyed off in
+ * the current frame and has not rendered a sample yet. A trigger seen in
+ * this state belongs to a same-frame pair with the instrument calling. */
+static int is_frame(struct kr55_context_s *ctx, krypton_instr instr)
+{
+    const struct kr55_voice *voice = &ctx->voices[instr];
+
+    return (voice->active != 0u) && (voice->rendered == 0u);
+}
+#endif
+
 static int is_conga(krypton_instr instr)
 {
     return (instr == KRYPTON_INSTR_LOW_CONGA) ||
@@ -524,6 +536,25 @@ void kr55_trigger(struct kr55_context_s *ctx, krypton_instr instr)
      * hats on some steps and their charts transcribe both hits. Nothing on the
      * board feeds back into a closed hat's own envelope, so an open hit never
      * interrupts a closed hat's decay. */
+#if KR55_OPEN_HAT_PRIORITY
+    /* Size-constrained builds arbitrate a same-frame hat pair down to one
+     * voice: the open hat, the louder and more audible side. A closed hat
+     * trigger inside the open hat's trigger frame is skipped outright, and
+     * an open trigger over a same-frame closed hit releases the closed voice
+     * before it renders one sample, so exactly one envelope and VCA run for
+     * the pair. The frame case is `rendered == 0`, the same boundary
+     * is_tail() marks; triggers that land in a later frame keep the hardware
+     * behaviour — the reset below still cuts a ringing open tail, and a
+     * ringing closed hat's decay is never touched by an open hit. */
+    if ((instr == KRYPTON_INSTR_CLOSED_HAT) &&
+        is_frame(ctx, KRYPTON_INSTR_OPEN_HAT)) {
+        return;
+    }
+    if ((instr == KRYPTON_INSTR_OPEN_HAT) &&
+        is_frame(ctx, KRYPTON_INSTR_CLOSED_HAT)) {
+        stop_voice(ctx, KRYPTON_INSTR_CLOSED_HAT);
+    }
+#endif
 
     kr55_voice_trigger(&ctx->voices[instr]);
 

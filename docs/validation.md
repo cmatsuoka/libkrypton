@@ -498,7 +498,7 @@ another check listed by `make check`; "No" records a known deviation.
 | 18 | Low Conga + High Conga and Bass Tom + Tom Tom can sound together, including on the same step; a hit on one side does not release the other. | service schematic (conga/tom sheet); reference recordings | cross-mode release only; `krypton_test --simultaneous` | Yes |
 | 19 | The shared `c` line reconfigures both Bridged-T sides between conga and tom, so the two modes are mutually exclusive: a conga and a tom cannot ring together. | service schematic (conga/tom sheet) | kept as separate conga and tom voice slots: `c` is folded into the ROM route table to pick the instrument per trigger, and `kr55_trigger()` mutes an opposite-mode tail left by a previous group; there is no single circuit with a mode | No |
 | 20 | The bass drum, snare and cymbal have independent trigger/envelope paths and can sound with any other voice. | service schematic (trigger matrix and voice sheets) | no cross-voice release for these voices; `krypton_test --mixer` and `--simultaneous` | Yes |
-| 21 | A closed-hat trigger resets a ringing open hat, but the hats have separate VCAs and a same-frame open/closed pair rings both. | service schematic (cymbal/hi-hat sheet) | `kr55_trigger()` and `kr55_voice_cut_open_hat()`; `krypton_test --hats` and `--simultaneous` | Yes, see note d |
+| 21 | A closed-hat trigger resets a ringing open hat, but the hats have separate VCAs and a same-frame open/closed pair rings both. | service schematic (cymbal/hi-hat sheet) | `kr55_trigger()` and `kr55_voice_cut_open_hat()`; `krypton_test --hats` and `--simultaneous` | Yes, see note d; the `KRYPTON_OPEN_HAT_PRIORITY` size build arbitrates the same-frame pair to the open hat |
 | 22 | ROM bits 6/7 have only the four 4052 pairings (High Conga + Rimshot, High Conga + Cowbell, High Conga + Claves, Rimshot + Cowbell); the other two pairings do not exist. | service schematic (4052); Electric Druid; mask-ROM image | `kr55_pattern_step_voices_route()`; ROM cross-check | Yes |
 | 23 | The three A/B/C variation switches are a mechanical right-to-left (C → B → A) break-before-make +5V priority chain, so simultaneous presses give C over B over A (A+B plays B). | Electric Druid; service schematic | `resolve_variation_arg()` in `src/kr55.c` | Yes |
 | 24 | While an intro or fill-in plays, the control logic forces A10-A9 to `00` regardless of the held bank, until the bar line resets. | Electric Druid; service schematic | intro/fill playback reads the group's bank-0 figures independently of the latched bank (`active_for_step()`, `step_source()`) | Yes |
@@ -542,6 +542,13 @@ the open hat, which `krypton_test --hats` checks. Whether a closed and an open
 pulse arriving in the same frame leave the open hat ringing is not settled by
 the sheet alone; the model keeps both ringing, matching the charts that
 transcribe both hits, and `krypton_test --simultaneous` locks that choice in.
+Size-constrained builds can define `KRYPTON_OPEN_HAT_PRIORITY` to render the
+open hat only for a same-frame pair — one envelope and VCA instead of two for
+the steps that decode both hats. The arbitration is frame-exact (`rendered ==
+0`, the same boundary `is_tail()` marks) and order independent, and the
+sequential reset keeps working, so it is a cost tradeoff, not a second model
+of the race. The `--hats-priority` mode verifies it and runs only when the
+flag is compiled in, like `--reverb` for the reverb feature.
 
 Note e: row 19 is not conformant. The hardware has two Bridged-T sides, each a
 single circuit that `c` reconfigures as conga or tom; there is no separate conga
@@ -581,7 +588,8 @@ without wrapping and that the mono mix is duplicated to both output channels,
 sends, the wet return when a send is raised, and the send clamping, group
 forwarding and reset defaults), `--panel` the panel combination, beat, swing
 and tempo rules, and `--rhythms` that every main pattern, intro and fill-in
-table decodes and plays. The pattern tables are also checked against the chart
+table decodes and plays. `--hats-priority` verifies the size-mode open-hat
+arbitration and only runs when `KRYPTON_OPEN_HAT_PRIORITY` is compiled in. The pattern tables are also checked against the chart
 with:
 
 ```sh

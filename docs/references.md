@@ -23,6 +23,16 @@
   notes that an active intro or fill-in forces A10-A9 to `00` until the bar
   line resets.
 
+- **Peter Barata, "Korg KR-55 Cymbal, Hi-Hat, & Cowbell Synthesis"**
+  (Baratatronix) -
+  <https://www.baratatronix.com/blog/korg-kr-55-cymbal-hi-hat-and-cowbell-synthesis>.
+  Synthesis-level notes for the three Ring-driven voices, drawn mainly from
+  Electric Druid's analysis and re-drawn as block diagrams. The cymbal section
+i describes strike and sustain paths and the hi-hat section frames the
+  open/closed interaction as a comparator-latch choke group. Used as a
+  secondary corroboration of the ring-generator tunings and of the
+  hi-hat latch reading that the library's closed-hat reset implements.
+
 ## Emulation and third-party documentation
 
 - **Cherry Audio, KR-55C User Guide** -

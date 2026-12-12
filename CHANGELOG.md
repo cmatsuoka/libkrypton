@@ -26,6 +26,8 @@ Additional sound generation optimization.
 - Stages that idle before the rest of their voice—the snare body, the conga
   attack, and the tom's second mode and noise bed—skip their generator and
   filter once idle, feeding zero into the mix instead.
+- Add `KRYPTON_OPEN_HAT_PRIORITY` to give the open hi-hat priority if
+  both open and closeed hats are triggered in the same pattern column.
 
 ## 0.3.0 (2026-12-10)
 

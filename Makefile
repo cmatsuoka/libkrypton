@@ -45,7 +45,11 @@ NO_UNWIND := $(shell $(CC) -fno-asynchronous-unwind-tables -fno-unwind-tables \
 # library (the reverb control API stays available but never renders).
 # KRYPTON_RENDER_RING1_BUS and KRYPTON_RENDER_LTI can be used to reduce CPU
 # usage on really limited systems like the FM-1's AC791N SoC by pre-computing
-# some expensive DSP operations.
+# some expensive DSP operations. KRYPTON_OPEN_HAT_PRIORITY works in the same
+# direction: a same-frame open/closed hat pair renders the open hat only, so
+# intro and fill figures that decode both hats spend one voice instead of
+# two. It is off by default (the default keeps the hardware's both-hats
+# accent).
 FEATURE_DEFS     := -DKRYPTON_OUTPUT_LIMITER -DKRYPTON_FX_REVERB
 BASE_CFLAGS      := $(CSTD) $(WARN) $(OPT) $(FLOAT_WARN) $(NO_UNWIND) $(INCLUDES) $(FEATURE_DEFS) $(CFLAGS) -MMD -MP
 BASE_TEST_CFLAGS := $(CSTD) $(WARN) $(OPT) $(NO_UNWIND) $(INCLUDES) $(FEATURE_DEFS) $(CFLAGS) -MMD -MP
@@ -75,6 +79,11 @@ EXAMPLE := play_rhythm
 # The reverb check only runs when the feature is compiled in.
 ifneq ($(findstring -DKRYPTON_FX_REVERB,$(FEATURE_DEFS)),)
 REVERB_CHECK := ./$(TEST) --reverb
+endif
+
+# The open-hat priority check only runs when the arbitration is compiled in.
+ifneq ($(findstring -DKRYPTON_OPEN_HAT_PRIORITY,$(FEATURE_DEFS) $(CFLAGS)),)
+HAT_PRIORITY_CHECK := ./$(TEST) --hats-priority
 endif
 
 .PHONY: all test example check clean
@@ -122,6 +131,7 @@ check: $(TEST) $(EXAMPLE)
 	./$(TEST) --instruments $(BUILD)
 	./$(TEST) --hats
 	./$(TEST) --simultaneous
+	$(HAT_PRIORITY_CHECK)
 	./$(TEST) --mixer
 	$(REVERB_CHECK)
 	./$(TEST) --silence $(BUILD)/silence.wav
