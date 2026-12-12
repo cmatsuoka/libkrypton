@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1 (2026-12-12)
+
+- Partially revert 63d6cae so the snare keeps its 200 % rattle gain as a
+  per-sample multiply after the noise high-pass instead of folding it into
+  the filter's coefficients. Above unity the folded scale clipped inside the
+  biquad's saturating path, which darkened and quieted the instrument sound.
+  The congas keep their folded gains, their scales are under unity and
+  linearly equivalent.
+
 ## 0.4.0 (2026-12-12)
 
 Additional sound generation optimization.

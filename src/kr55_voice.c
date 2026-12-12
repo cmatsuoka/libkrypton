@@ -126,7 +126,10 @@ static const struct kr55_voice_config voice_config[KRYPTON_INSTR_COUNT] = {
      * gate then closes at about -8.4 dB (just before 70 ms) and releases
      * through a ~30 ms fade; that acceleration supplies the measured T20/T40
      * (76/126 ms) and the ~210 ms end. The 45 % rattle gain is the fitted
-     * body/rattle balance after the output shaper. */
+     * body/rattle balance, applied as a per-sample multiply after the
+     * rattle envelope: folded into the high-pass coefficients it would drop
+     * the unity filter's internal clamp on ringing overshoot, reshaping the
+     * rattle's crest. */
     [KRYPTON_INSTR_SNARE] = {
         KR55_ENGINE_SNARE,
         248u, 237u, 60000u,
@@ -663,7 +666,6 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
                              sample_rate);
         kr55_biquad_set_highpass(&voice->noise_hp, config->noise_hp_hz,
                                  sample_rate);
-        kr55_biquad_scale(&voice->noise_hp, voice->rattle_gain_q16);
         kr55_one_pole_init(&voice->snare_lp, config->out_lp_hz, sample_rate);
         kr55_end_gate_init(&voice->gate, config->gate_threshold_q30,
                            config->gate_release_us, sample_rate);

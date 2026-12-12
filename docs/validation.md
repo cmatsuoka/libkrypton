@@ -50,8 +50,8 @@ as a capture artifact rather than chased in the model.
   distance between the band vectors (0 = identical spectral shape, 2 =
   disjoint).
 - **Snare sub-100 Hz exclusion**: the snare capture carries a sub-100 Hz
-  pedestal that is a recording artifact rather than instrument content, so the
-  snare envelope distance is measured against the reference high-passed at
+  pedestal that seems to be a recording artifact rather than instrument content,
+  so the snare envelope distance is measured against the reference high-passed at
   100 Hz and the snare spectral bands start at 100 Hz. The other voices use
   the full 40 Hz–16 kHz band.
 - **T20 / T40**: time from the onset to fall 20 dB / 40 dB, measured with an
@@ -91,7 +91,7 @@ not reproduced.
 | Voice | Peak/centroid (Hz) sample / lib | T20 ms sample / lib | T40 ms sample / lib | Audible end ms sample / lib | Env dB | Spec L1 |
 |---|---:|---:|---:|---:|---:|---:|
 | Bass drum | 54 / 54 (peak) | 124 / 104 | 239 / 224 | 364 / 394 | 1.58 | 0.070 |
-| Snare | 1296 / 1701 (centroid) | 76 / 73 | 126 / 123 | 210 / 203 | 3.39 | 0.342 |
+| Snare | 1296 / 1701 (centroid) | 76 / 71 | 126 / 119 | 210 / 207 | 3.39 | 0.342 |
 | High conga | 192 / 191 (centroid) | 108 / 107 | 231 / 231 | 281 / 283 | 1.12 | 0.009 |
 | Cowbell | 3721 / 3684 (centroid) | 82 / 81 | 150 / 137 | 202 / 215 | 3.05 | 0.082 |
 | Rimshot | 553 / 520 (centroid) | 12 / 12 | 20 / 20 | 33 / 34 | 1.45 | 0.130 |

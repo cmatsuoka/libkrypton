@@ -51,7 +51,10 @@
 #include "kr55_internal.h"
 
 /* Snare rattle and conga attack: the shared noise bus through a per-voice
- * filter and envelope, scaled by the voice's fixed noise gain. */
+ * filter and envelope, whose gain is folded into the filter's coefficients
+ * for the congas. The snare's 200 % rattle gain stays a per-sample multiply:
+ * folded into the high-pass coefficients above unity it would clip the
+ * biquad's saturating path, the way the toms' over-unity gains do. */
 static int32_t shaped_noise(struct kr55_env2 *env,
                             struct kr55_biquad *filter,
                             const struct kr55_bus_frame *bus,
@@ -169,9 +172,11 @@ int32_t kr55_engine_snare_process(struct kr55_voice *voice,
     }
 
     rattle = shaped_noise(&voice->noise_env, &voice->noise_hp, bus, 1);
+    rattle = kr55_sat_i64_to_i32(kr55_mul_q31_gain(rattle,
+                                                   voice->rattle_gain_q16));
 
-    /* Mix in int64_t: the rattle overdrive is allowed past unity so the
-     * shaper sees the same crest the hardware's diode stage sees. */
+    /* Mix in int64_t with the rattle's post-envelope gain: the sum's
+     * symmetric clamp limits the rarest co-peaks. */
     body64 = kr55_mul_q31_gain(body, voice->body_gain_q16);
     mixed = body64 + (int64_t)rattle;
 
