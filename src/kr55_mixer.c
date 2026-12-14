@@ -166,22 +166,26 @@ void kr55_mixer_pan_coefficients(int32_t gain_q16, int32_t pan_q16,
  * the rail. That curve leaves the knee with slope 1, reaches the rail at
  * u = 2 S with slope 0, and is then held there. The guard bit and the master
  * boost can put the value above the rail, so u is clamped to 2 S. The final
- * narrow clamp below catches the exact top code. Sign selection, clamping and
- * min/max are all mask arithmetic so the hot path has no limit branches. */
+ * narrow clamp below catches the exact top code.
+ *
+ * Most samples sit below the knee, so an early return skips the knee-curve
+ * divide entirely; only the over-rail remainder pays for it. */
 static int64_t kr55_output_limit(int64_t value)
 {
     int64_t mag = (value < 0) ? -value : value;
-    int64_t raw = mag - KR55_LIMIT_KNEE_Q15;
-    int64_t below = raw >> 63;
-    int64_t excess = raw & ~below;
-    int64_t over = (excess - KR55_LIMIT_CURVE_Q15) >> 63;
+    int64_t excess;
     int64_t knee;
 
-    excess = (KR55_LIMIT_CURVE_Q15 & ~over) | (excess & over);
+    if (mag <= KR55_LIMIT_KNEE_Q15) {
+        return value;
+    }
+    excess = mag - KR55_LIMIT_KNEE_Q15;
+    if (excess > KR55_LIMIT_CURVE_Q15) {
+        excess = KR55_LIMIT_CURVE_Q15;
+    }
     knee = KR55_LIMIT_KNEE_Q15 + excess -
            ((excess * excess) / KR55_LIMIT_DEN_Q15);
-    mag = (knee & ~below) | (mag & below);
-    return (value < 0) ? -mag : mag;
+    return (value < 0) ? -knee : knee;
 }
 #endif
 
