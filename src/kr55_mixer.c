@@ -191,9 +191,22 @@ static int64_t kr55_output_limit(int64_t value)
 
 int16_t kr55_mixer_to_q15(const struct kr55_mixer *mixer, int64_t sum_q31)
 {
-    int64_t scaled = kr55_mul_q31_gain(sum_q31, mixer->master_q16);
-    int64_t value =
-        (scaled + KR55_MIX_HEADROOM_HALF) >> KR55_MIX_HEADROOM_SHIFT;
+    /* The master multiply and the guard-bit conversion collapse into one
+     * rounded shift. With p = sum * master, floor((floor(p / 2^16) + 2^16) /
+     * 2^17) equals floor((p + 2^32) / 2^33) for both signs, so the two
+     * shifts become one. The master is unity by default, where the multiply
+     * is the identity: skip it and use the smaller sum-scale form. */
+    int64_t value;
+
+    if (mixer->master_q16 == KR55_Q16_ONE) {
+        value = (sum_q31 + KR55_MIX_HEADROOM_HALF) >>
+                KR55_MIX_HEADROOM_SHIFT;
+    } else {
+        int64_t scaled = sum_q31 * (int64_t)mixer->master_q16;
+
+        value = (scaled + (KR55_MIX_HEADROOM_HALF << 16)) >>
+                (KR55_MIX_HEADROOM_SHIFT + 16);
+    }
 
 #if KR55_FX_LIMITER
     value = kr55_output_limit(value);

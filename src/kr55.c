@@ -269,20 +269,22 @@ static void render_block_centred(struct kr55_context_s *ctx,
 
     for (v = 0u; v < (unsigned int)KRYPTON_INSTR_COUNT; v++) {
         struct kr55_voice *voice = &ctx->voices[v];
-        int64_t coef = ctx->mixer.coef_left_q25[v];
+        /* Keep both factors 32-bit so the product is a 32x32->64 multiply
+         * rather than a full 64x64 one. */
+        int32_t coef = ctx->mixer.coef_left_q25[v];
 
         if (voice->active == 0) {
             continue;
         }
         for (i = 0u; i < frames; i++) {
-            int64_t sample;
+            int32_t sample;
 
             if (voice->active == 0) {
                 break;
             }
-            sample = (int64_t)kr55_voice_process(voice, &bus[i]);
+            sample = kr55_voice_process(voice, &bus[i]);
             if (sample != 0) {
-                mix[i] += (sample * coef) >> 25;
+                mix[i] += ((int64_t)sample * coef) >> 25;
             }
         }
     }
@@ -321,8 +323,9 @@ static void render_block_stereo(struct kr55_context_s *ctx,
 
     for (v = 0u; v < (unsigned int)KRYPTON_INSTR_COUNT; v++) {
         struct kr55_voice *voice = &ctx->voices[v];
-        int64_t coef_left = ctx->mixer.coef_left_q25[v];
-        int64_t coef_right = ctx->mixer.coef_right_q25[v];
+        /* 32-bit factors keep each channel product a 32x32->64 multiply. */
+        int32_t coef_left = ctx->mixer.coef_left_q25[v];
+        int32_t coef_right = ctx->mixer.coef_right_q25[v];
 #if KR55_FX_REVERB
         int32_t send = ctx->instr_fx_send_q16[v];
 #endif
@@ -331,15 +334,15 @@ static void render_block_stereo(struct kr55_context_s *ctx,
             continue;
         }
         for (i = 0u; i < frames; i++) {
-            int64_t sample;
+            int32_t sample;
 
             if (voice->active == 0) {
                 break;
             }
-            sample = (int64_t)kr55_voice_process(voice, &bus[i]);
+            sample = kr55_voice_process(voice, &bus[i]);
             if (sample != 0) {
-                int64_t contrib_left = (sample * coef_left) >> 25;
-                int64_t contrib_right = (sample * coef_right) >> 25;
+                int64_t contrib_left = ((int64_t)sample * coef_left) >> 25;
+                int64_t contrib_right = ((int64_t)sample * coef_right) >> 25;
 
                 left[i] += contrib_left;
                 right[i] += contrib_right;

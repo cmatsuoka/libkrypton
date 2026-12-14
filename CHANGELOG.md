@@ -6,6 +6,12 @@ Additional audio path optimization.
 
 - Release the shared noise bus once the high conga's noise attack has
   idled instead of holding it through the body's tail.
+- The output stage folds the master multiply and the guard-bit conversion
+  into a single rounded shift, and skips the multiply entirely when the
+  master is unity (the default). The render is bit-identical. The unity case
+  drops about five instructions per output sample on the target.
+- The per-voice mix keeps both scaling factors 32-bit, which trims the
+  rendered path a little; the render is bit-identical.
 
 ## 0.4.2 (2026-12-14)
 
