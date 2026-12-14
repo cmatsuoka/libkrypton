@@ -217,42 +217,66 @@ static int32_t one_pole_coef_q30(uint32_t corner_hz, uint32_t rate_hz)
     return (int32_t)(x - x2 / 2 + x3 / 6);
 }
 
-/* One subsample of the pair products. The oversampled phases live in a
- * 2^29-unit accumulator (a 2x finer grid), so the two 2x-domain samples of
- * one output period sit at p29 and p29 + inc, and each Q28 lookup is the
- * accumulator shifted right by one. The cross-pair products computed here
- * can be filtered before they alias. */
-static void ring1_pair2(struct kr55_buses *buses, uint32_t half, int32_t p[3])
+/* The pair products of one output sample's two 2x subsamples. The oversampled
+ * phases live in a 2^29-unit accumulator (a 2x finer grid), so the two
+ * 2x-domain samples of one output period sit at p29 and p29 + inc, and each
+ * Q28 lookup is the accumulator shifted right by one. The cross-pair products
+ * computed here can be filtered before they alias.
+ *
+ * Both subsamples are taken in one pass so the per-k coefficient, reciprocal
+ * and increment loads are shared. `both` selects the second subsample; the
+ * init seeding takes only the first. The pair-3 low-pass runs at the 2x rate,
+ * so it is advanced once per subsample, in the same order the former two-pass
+ * loop used. */
+static void ring1_pair2(struct kr55_buses *buses, int32_t p[3],
+                        int32_t p2[3], int both)
 {
     unsigned int k;
 
     for (k = 0u; k < 3u; k++) {
-        uint32_t pa = ((buses->ring1_p29_a[k] + half * buses->ring1_a[k].inc)
-                       >> 1) & KR55_PHASE_MASK;
-        uint32_t pb = ((buses->ring1_p29_b[k] + half * buses->ring1_b[k].inc)
-                       >> 1) & KR55_PHASE_MASK;
-        uint32_t da = (half == 0u) ? buses->ring1_a[k].inc
-                                   : ((buses->ring1_a[k].inc + 1u) >> 1);
-        uint32_t db = (half == 0u) ? buses->ring1_b[k].inc
-                                   : ((buses->ring1_b[k].inc + 1u) >> 1);
-        uint64_t ra = (half == 0u) ? buses->ring1_a_rcp[k]
-                                   : buses->ring1_a_rcp_half[k];
-        uint64_t rb = (half == 0u) ? buses->ring1_b_rcp[k]
-                                   : buses->ring1_b_rcp_half[k];
-        int32_t sa = pulse_square(pa, da, ra, RING1_DUTY);
-        int32_t sb = pulse_square(pb, db, rb, RING1_DUTY);
+        uint32_t inc_a = buses->ring1_a[k].inc;
+        uint32_t inc_b = buses->ring1_b[k].inc;
+        uint32_t pa0 = (buses->ring1_p29_a[k] >> 1) & KR55_PHASE_MASK;
+        uint32_t pb0 = (buses->ring1_p29_b[k] >> 1) & KR55_PHASE_MASK;
+        int32_t sa0 = pulse_square(pa0, inc_a, buses->ring1_a_rcp[k],
+                                   RING1_DUTY);
+        int32_t sb0 = pulse_square(pb0, inc_b, buses->ring1_b_rcp[k],
+                                   RING1_DUTY);
+        int32_t sa1 = 0;
+        int32_t sb1 = 0;
+
+        if (both != 0) {
+            uint32_t pa1 = ((buses->ring1_p29_a[k] + inc_a) >> 1)
+                           & KR55_PHASE_MASK;
+            uint32_t pb1 = ((buses->ring1_p29_b[k] + inc_b) >> 1)
+                           & KR55_PHASE_MASK;
+
+            sa1 = pulse_square(pa1, (inc_a + 1u) >> 1,
+                               buses->ring1_a_rcp_half[k], RING1_DUTY);
+            sb1 = pulse_square(pb1, (inc_b + 1u) >> 1,
+                               buses->ring1_b_rcp_half[k], RING1_DUTY);
+        }
 
         if (k == 2u) {
             int32_t lp = buses->ring1_pair3_lp;
-            int64_t d = (int64_t)sb - (int64_t)lp;
+            int64_t d = (int64_t)sb0 - (int64_t)lp;
 
             lp = (int32_t)((int64_t)lp
                 + ((d * (int64_t)buses->ring1_pair3_lp_k) >> 30));
+            sb0 = lp;
+            if (both != 0) {
+                d = (int64_t)sb1 - (int64_t)lp;
+                lp = (int32_t)((int64_t)lp
+                    + ((d * (int64_t)buses->ring1_pair3_lp_k) >> 30));
+                sb1 = lp;
+            }
             buses->ring1_pair3_lp = lp;
-            sb = lp;
         }
 
-        p[k] = kr55_mul_q31_sat(sa, sb);
+        p[k] = kr55_mul_q31_sat(sa0, sb0);
+        if (both != 0) {
+            p2[k] = kr55_mul_q31_sat(sa1, sb1);
+        }
     }
 }
 
@@ -290,8 +314,7 @@ static int32_t ring1_sample(struct kr55_buses *buses, int32_t white)
         buses->ring1_p29_b[k] = (buses->ring1_p29_b[k]
                                  + 2u * buses->ring1_b[k].inc) & 0x1FFFFFFFu;
     }
-    ring1_pair2(buses, 0u, p);
-    ring1_pair2(buses, 1u, p2);
+    ring1_pair2(buses, p, p2, 1);
 
     /* Weighted pair sum, from the pair products cached last sample. */
     sum = 0;
@@ -479,8 +502,12 @@ void kr55_buses_init(struct kr55_buses *buses, uint32_t sample_rate)
 
     /* Seed the cached pair products with the initial output-domain phases so
      * the first ring1_sample's weighted sum sees the sample it would have
-     * computed before advancing. */
-    ring1_pair2(buses, 0u, buses->ring1_prev);
+     * computed before advancing. Only the first subsample feeds the seed. */
+    {
+        int32_t unused[3];
+
+        ring1_pair2(buses, buses->ring1_prev, unused, 0);
+    }
 
     for (i = 0u; i < 2u; i++) {
         kr55_osc_set_freq(&buses->ring2_osc[i].osc, ring2_hz[i], sample_rate);
