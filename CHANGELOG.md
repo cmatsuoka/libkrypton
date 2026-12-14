@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.3 (Unreleased)
+
+Additional audio path optimization.
+
+- Release the shared noise bus once the high conga's noise attack has
+  idled instead of holding it through the body's tail.
+
 ## 0.4.2 (2026-12-14)
 
 Additional audio path optimization.
@@ -13,6 +20,8 @@ Additional audio path optimization.
   about 1 % faster.
 
 ## 0.4.1 (2026-12-12)
+
+Fix regression in snare sound.
 
 - Partially revert 63d6cae so the snare keeps its 200 % rattle gain as a
   per-sample multiply after the noise high-pass instead of folding it into

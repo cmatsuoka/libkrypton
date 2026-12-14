@@ -200,12 +200,18 @@ static unsigned int bus_need_for_engine(uint8_t engine)
 }
 
 /* One active voice's bus. A conga without a noise attack (rattle gain zero,
- * the low conga) does not read the noise bus, so it must not keep it alive. */
+ * the low conga) does not read the noise bus, so it must not keep it alive.
+ * The high conga's attack is only a few milliseconds long: once its noise
+ * envelope has idled the engine skips the noise path, so the bus is released
+ * for the rest of the body's tail and a retrigger re-arms it. */
 static unsigned int voice_bus_need(const struct kr55_voice *voice)
 {
-    if ((voice->engine == KR55_ENGINE_CONGA) &&
-        (voice->rattle_gain_q16 == 0)) {
-        return 0u;
+    if (voice->engine == KR55_ENGINE_CONGA) {
+        if ((voice->rattle_gain_q16 == 0) ||
+            (kr55_env2_idle(&voice->noise_env) != 0)) {
+            return 0u;
+        }
+        return KR55_BUS_NEED_NOISE;
     }
     return bus_need_for_engine(voice->engine);
 }
