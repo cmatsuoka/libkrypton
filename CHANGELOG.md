@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.2 (2026-12-14)
+
+Additional audio path optimization.
+
+- The per-sample path drops clamps and branches that could never fire.
+- `ring1_pair2()` takes both 2x subsamples in a single pass over the three
+  pairs, sharing the increment, PolyBLEP reciprocal and pair-3 handling
+  loads. The render is bit-identical and runs about 5 % faster.
+- The output limiter returns early below the knee so only the over-rail
+  remainder pays the knee divide. The render is bit-identical and runs
+  about 1 % faster.
+
 ## 0.4.1 (2026-12-12)
 
 - Partially revert 63d6cae so the snare keeps its 200 % rattle gain as a
