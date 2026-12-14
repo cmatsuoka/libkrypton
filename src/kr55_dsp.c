@@ -380,7 +380,10 @@ int32_t kr55_body_process(struct kr55_body *body)
         body->pitch = (dec == 0) ? 0 : body->pitch - dec;
     }
 
-    return kr55_mul_q30_q31(env, sine);
+    /* Every body envelope's amplitudes sum to at most unity (the table
+     * carries 90/10, 35/65 and the like), so the product cannot leave
+     * int32_t and the plain multiply is exact. */
+    return kr55_mul_q30_q31_unsat(env, sine);
 }
 
 /* End gate: open to unity while the input level is above the threshold, then

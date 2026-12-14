@@ -65,9 +65,11 @@ LIB_OBJS  := $(patsubst src/%.c,$(BUILD)/src/%.o,$(LIB_SRCS))
 TEST_OBJS := $(patsubst test/%.c,$(BUILD)/test/%.o,$(TEST_SRCS))
 
 # Per-sample audio path: build these at -O2 regardless of the size-first
-# default. If profiling shows a regression elsewhere (kr55.c and kr55_voice.c
-# also run per sample), add it here.
-HOT_SRCS := src/kr55_dsp.c src/kr55_buses.c src/kr55_engines.c src/kr55_mixer.c src/kr55_fx.c
+# default. kr55.c and kr55_voice.c are here too: the render loop and the
+# per-voice dispatch run per sample, and the benchmark puts the -Os build of
+# just those two about 1.5 % behind.
+HOT_SRCS := src/kr55.c src/kr55_voice.c src/kr55_dsp.c src/kr55_buses.c \
+            src/kr55_engines.c src/kr55_mixer.c src/kr55_fx.c
 HOT_OBJS := $(patsubst src/%.c,$(BUILD)/src/%.o,$(HOT_SRCS))
 
 $(HOT_OBJS): EXTRA_OPT := $(HOT_OPT)

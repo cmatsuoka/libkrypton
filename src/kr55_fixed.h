@@ -103,11 +103,11 @@ static inline int32_t kr55_mul_q31_sat(int32_t a, int32_t b)
 {
     int64_t product = ((int64_t)a * (int64_t)b) >> 31;
 
+    /* The most negative product, (-1.0 * 1.0), lands on INT32_MIN + 1, one
+     * above the rail, so only the positive side can overflow and only one
+     * clamp is needed. */
     if (product > (int64_t)INT32_MAX) {
         return INT32_MAX;
-    }
-    if (product < (int64_t)INT32_MIN) {
-        return INT32_MIN;
     }
     return (int32_t)product;
 }
@@ -177,6 +177,14 @@ static inline int32_t kr55_mul_q16(int32_t a_q16, int32_t b_q16)
 static inline int32_t kr55_mul_q30_q31(int32_t a_q30, int32_t b_q31)
 {
     return kr55_sat_i64_to_i32(((int64_t)a_q30 * (int64_t)b_q31) >> 30);
+}
+
+/* Q30 x Q31 -> Q31 without the 64->32 clamp. Use only when the Q30 operand is
+ * bounded by unity (an end-gate value, or an envelope whose amplitudes sum to
+ * at most 1.0): then the shifted product cannot leave int32_t. */
+static inline int32_t kr55_mul_q30_q31_unsat(int32_t a_q30, int32_t b_q31)
+{
+    return (int32_t)(((int64_t)a_q30 * (int64_t)b_q31) >> 30);
 }
 
 /* Q31 x Q30 -> Q31. */

@@ -596,7 +596,7 @@ struct kr55_voice {
 
     int32_t rattle_gain_q16; /* snare noise level, Q16 */
     int32_t feed_gain_q16;   /* trigger feedthrough level, Q16 */
-    int32_t trim_q16;        /* fixed per-voice level, Q16 */
+    int32_t trim_q16;        /* fixed per-voice level, folded at setup, Q16 */
 
     /* Rimshot and claves: the fixed-pitch body runs through the symmetric
      * soft clip at `shaper_drive_q16` and is scaled back by
@@ -697,7 +697,8 @@ void kr55_voice_trigger(struct kr55_voice *voice);
 
 /* Render one sample of an active voice. Returns the raw voice signal in Q31;
  * the mixer applies the group and master gains. The shared bus frame is
- * consumed by the voices that need it (the snare rattle). */
+ * consumed by the voices that need it (the snare rattle); it is never null,
+ * the render loop always passes a generated frame. */
 int32_t kr55_voice_process(struct kr55_voice *voice,
                            const struct kr55_bus_frame *bus);
 

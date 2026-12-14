@@ -741,8 +741,10 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
 
     case KR55_ENGINE_RIMSHOT:
         /* The clamp rail is a fraction of full scale; the output high-pass
-         * runs at the C80/R137 corner (the diodes-off 1.4-1.6 kHz). The trim
-         * stays on the voice layer like every other engine. */
+         * runs at the C80/R137 corner (the diodes-off 1.4-1.6 kHz). The
+         * voice trim folds into the post-shaper scale like the toms', so the
+         * shared process path carries no trim multiply; the fold rounds the
+         * two-step product once, at most one LSB of Q31. */
         voice->rim_rail_q31 = (int32_t)((int64_t)config->rim_rail_q16 << 15);
         if (config->rim_hp_hz != 0u) {
             /* tau = 1/(2*pi*fc); 1e6/(2*pi) = 159155. */
@@ -751,6 +753,11 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
             voice->rim_hp_coef = kr55_one_pole_coef_us(tau_us, sample_rate);
         } else {
             voice->rim_hp_coef = 0;
+        }
+        if (voice->trim_q16 != KR55_Q16_ONE) {
+            voice->shaper_scale_q16 = kr55_mul_q16(voice->shaper_scale_q16,
+                                                   voice->trim_q16);
+            voice->trim_q16 = KR55_Q16_ONE;
         }
         break;
 
@@ -860,7 +867,7 @@ int32_t kr55_voice_process(struct kr55_voice *voice,
 {
     int32_t out;
 
-    if ((voice == 0) || (voice->active == 0)) {
+    if (voice->active == 0) {
         return 0;
     }
 
@@ -870,10 +877,7 @@ int32_t kr55_voice_process(struct kr55_voice *voice,
 
     voice->rendered = 1u;
 
-    /* The fixed per-voice trim keeps the hardware's resistor-weighted summing
-     * balance; unity is the identity, so skip the multiply for it. */
-    if (voice->trim_q16 == KR55_Q16_ONE) {
-        return out;
-    }
-    return kr55_sat_i64_to_i32(kr55_mul_q31_gain(out, voice->trim_q16));
+    /* Every voice folds its fixed summing trim into its engines' constants at
+     * setup, so no per-sample trim stage is left here. */
+    return out;
 }

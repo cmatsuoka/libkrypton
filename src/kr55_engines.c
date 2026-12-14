@@ -60,16 +60,13 @@ static int32_t shaped_noise(struct kr55_env2 *env,
                             const struct kr55_bus_frame *bus,
                             int use_raw_noise)
 {
-    int32_t noise = 0;
-    int32_t env_value;
+    int32_t noise = kr55_biquad_process(filter, use_raw_noise ? bus->noise_raw
+                                                              : bus->noise);
+    int32_t env_value = kr55_env2_process(env);
 
-    if (bus != 0) {
-        noise = kr55_biquad_process(filter, use_raw_noise ? bus->noise_raw
-                                                          : bus->noise);
-    }
-    env_value = kr55_env2_process(env);
-
-    return kr55_mul_q30_q31(env_value, noise);
+    /* The noise envelopes' amplitudes sum to unity in the table, so the
+     * product cannot leave int32_t. */
+    return kr55_mul_q30_q31_unsat(env_value, noise);
 }
 
 /* Body-voice shaper: drive the body into the symmetric soft clip, then undo
@@ -198,7 +195,7 @@ int32_t kr55_engine_snare_process(struct kr55_voice *voice,
         voice->active = 0;
     }
 
-    return kr55_mul_q30_q31(gate, shaped_q31);
+    return kr55_mul_q30_q31_unsat(gate, shaped_q31);
 }
 
 void kr55_engine_conga_trigger(struct kr55_voice *voice)
@@ -252,7 +249,7 @@ int32_t kr55_engine_conga_process(struct kr55_voice *voice,
         int32_t gate = kr55_end_gate_process(&voice->gate,
                                              kr55_env2_level(&voice->body.env));
 
-        out = kr55_mul_q30_q31(gate, out);
+        out = kr55_mul_q30_q31_unsat(gate, out);
         if (kr55_body_idle(&voice->body) && noise_idle &&
             (voice->gate.idle != 0)) {
             voice->active = 0;
@@ -277,18 +274,15 @@ int32_t kr55_engine_conga_process(struct kr55_voice *voice,
 static int32_t shaped_tom_noise(struct kr55_voice *voice,
                                 const struct kr55_bus_frame *bus)
 {
-    int32_t noise = 0;
     int32_t env_value;
+    /* One-pole high-pass: the input minus a one-pole low-pass, which is
+     * exactly the shared DC blocker. Its gentler slope is all this diffuse
+     * bed needs and costs less than the former biquad. */
+    int32_t noise = kr55_dc_block_process(&voice->tom_noise_hp, bus->noise);
 
-    if (bus != 0) {
-        /* One-pole high-pass: the input minus a one-pole low-pass, which is
-         * exactly the shared DC blocker. Its gentler slope is all this
-         * diffuse bed needs and costs less than the former biquad. */
-        noise = kr55_dc_block_process(&voice->tom_noise_hp, bus->noise);
-        noise = kr55_biquad_process(&voice->out_lp, noise);
-    }
+    noise = kr55_biquad_process(&voice->out_lp, noise);
     env_value = kr55_env2_process(&voice->noise_env);
-    noise = kr55_mul_q30_q31(env_value, noise);
+    noise = kr55_mul_q30_q31_unsat(env_value, noise);
     /* The toms' rattle gain (200 % or 350 %, times the mix trim) exceeds
      * unity, so it stays a per-sample multiply after the filter chain:
      * folded into the out_lp coefficients it would clip the noise inside
@@ -340,7 +334,7 @@ int32_t kr55_engine_tom_process(struct kr55_voice *voice,
     }
 
     gate = kr55_end_gate_process(&voice->gate, level);
-    out = kr55_mul_q30_q31(gate, out);
+    out = kr55_mul_q30_q31_unsat(gate, out);
 
     if (((voice->gate.opened != 0u) && (voice->gate.idle != 0u)) ||
         (kr55_body_idle(&voice->body) &&
@@ -362,7 +356,7 @@ void kr55_engine_cowbell_trigger(struct kr55_voice *voice)
 int32_t kr55_engine_cowbell_process(struct kr55_voice *voice,
                                     const struct kr55_bus_frame *bus)
 {
-    int32_t source = (bus != 0) ? bus->ring2 : 0;
+    int32_t source = bus->ring2;
     int32_t env = kr55_env2_process(&voice->cowbell_env);
     int32_t gate;
     int32_t out;
@@ -372,7 +366,7 @@ int32_t kr55_engine_cowbell_process(struct kr55_voice *voice,
     out = kr55_mul_q30_q31(env, source);
     gate = kr55_end_gate_process(&voice->gate,
                                  kr55_env2_level(&voice->cowbell_env));
-    out = kr55_mul_q30_q31(gate, out);
+    out = kr55_mul_q30_q31_unsat(gate, out);
 
     if (kr55_env2_idle(&voice->cowbell_env) && (voice->gate.idle != 0)) {
         voice->active = 0;
@@ -452,7 +446,7 @@ int32_t kr55_engine_claves_process(struct kr55_voice *voice,
 
     out = clip_shaped_body(voice, kr55_mul_q30_q31(env, sine));
     gate = kr55_end_gate_process(&voice->gate, kr55_env2_level(&body->env));
-    out = kr55_mul_q30_q31(gate, out);
+    out = kr55_mul_q30_q31_unsat(gate, out);
 
     if (kr55_body_idle(body) && (voice->gate.idle != 0)) {
         voice->active = 0;
@@ -609,7 +603,7 @@ void kr55_engine_cymbal_trigger(struct kr55_voice *voice)
 int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
                                    const struct kr55_bus_frame *bus)
 {
-    int32_t src = (bus != 0) ? bus->ring1 : 0;
+    int32_t src = bus->ring1;
     int32_t ting_src;
     int32_t ting;
     int32_t bed;
@@ -624,7 +618,7 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
     /* The cymbal's filter-chain components: computed from the live Ring1
      * sample, or read from the pre-rendered loop. */
 #ifdef KRYPTON_RENDER_LTI
-    if (bus != 0) {
+    {
         uint32_t pos = voice->lti_pos;
         uint32_t n = voice->lti_len;
         uint32_t f = voice->lti_blend;
@@ -653,19 +647,9 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
                                 / (int32_t)f) * 65536;
             voice->lti_pos = (b + 1u == f) ? 2u * f : pos + 1u;
         }
-    } else {
-        ting_src = 0;
-        bed = 0;
-        rect_dc = 0;
     }
 #else
-    if (bus != 0) {
-        cymbal_components(voice, src, &ting_src, &bed, &rect_dc);
-    } else {
-        ting_src = 0;
-        bed = 0;
-        rect_dc = 0;
-    }
+    cymbal_components(voice, src, &ting_src, &bed, &rect_dc);
 #endif
 
     ting = kr55_env2_process(&voice->metal_fast);
@@ -678,31 +662,35 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
      * and envelope entirely for the rest of the tail. */
     strike_out = 0;
     if (!kr55_env2_idle(&voice->metal_strike)) {
-        strike_out = (bus != 0)
-                     ? kr55_biquad_process(&voice->metal_strike_lp, src) : 0;
-        strike_out = kr55_mul_q30_q31(
+        strike_out = kr55_biquad_process(&voice->metal_strike_lp, src);
+        strike_out = kr55_mul_q30_q31_unsat(
             kr55_env2_process(&voice->metal_strike), strike_out);
     }
 
     /* The VCA control bleed: |Ring1| low passed at ~3 kHz, DC blocked, and
      * applied as an AM depth on the ting path. The control feedthrough puts
      * the +/-beat sidebands around the metallic lines. */
-    am = kr55_sat_add_q30(KR55_Q30_ONE,
-                          (int32_t)(((int64_t)voice->rattle_gain_q16
-                                     * (int64_t)rect_dc) >> 17));
+    /* The AM depth is 28 % of a full-scale rectifier, so the sum stays
+     * below 1.3 and cannot leave Q30's int32 range: no saturating add. */
+    am = KR55_Q30_ONE
+         + (int32_t)(((int64_t)voice->rattle_gain_q16
+                      * (int64_t)rect_dc) >> 17);
 
     ting_out = kr55_mul_q30_q31(am, ting_src);
+    /* The trim fold pushes the cymbal's metal_fast amplitudes past unity (the
+     * fast/slow 49.56/11.33 % pair scales by 2.0), so `ting` can reach ~1.22
+     * and this multiply must saturate. */
     ting_out = kr55_mul_q30_q31(ting, ting_out);
 
     gate_value = kr55_end_gate_process(&voice->gate,
                                        kr55_env2_level(&voice->metal_slow));
 
     out = kr55_sat_add_q31(
-        kr55_mul_q30_q31(gate_value, ting_out),
-        kr55_mul_q30_q31(gate_value,
-            kr55_mul_q30_q31(bedenv, bed)));
+        kr55_mul_q30_q31_unsat(gate_value, ting_out),
+        kr55_mul_q30_q31_unsat(gate_value,
+            kr55_mul_q30_q31_unsat(bedenv, bed)));
     out = kr55_sat_add_q31(out,
-                           kr55_mul_q30_q31(gate_value, strike_out));
+                           kr55_mul_q30_q31_unsat(gate_value, strike_out));
 
     if (((voice->gate.opened != 0u) && (voice->gate.idle != 0u)) ||
         (kr55_env2_idle(&voice->metal_fast)
@@ -725,14 +713,14 @@ void kr55_engine_closed_hat_trigger(struct kr55_voice *voice)
 int32_t kr55_engine_closed_hat_process(struct kr55_voice *voice,
                                        const struct kr55_bus_frame *bus)
 {
-    int32_t src = (bus != 0) ? bus->ring1 : 0;
+    int32_t src = bus->ring1;
     int32_t tone = kr55_biquad_process(&voice->metal_tone, src);
     int32_t env = kr55_env2_process(&voice->metal_fast);
     int32_t out = kr55_mul_q30_q31(env, tone);
     int32_t gate = kr55_end_gate_process(&voice->gate,
                                          kr55_env2_level(&voice->metal_fast));
 
-    out = kr55_mul_q30_q31(gate, out);
+    out = kr55_mul_q30_q31_unsat(gate, out);
 
     if (kr55_env2_idle(&voice->metal_fast) && (voice->gate.idle != 0)) {
         voice->active = 0;
@@ -756,7 +744,7 @@ void kr55_engine_open_hat_trigger(struct kr55_voice *voice)
 int32_t kr55_engine_open_hat_process(struct kr55_voice *voice,
                                      const struct kr55_bus_frame *bus)
 {
-    int32_t src = (bus != 0) ? bus->ring1 : 0;
+    int32_t src = bus->ring1;
     int32_t highpassed = kr55_biquad_process(&voice->metal_hp, src);
     int32_t tone = kr55_biquad_process(&voice->metal_tone, highpassed);
     int32_t level;
@@ -781,25 +769,26 @@ int32_t kr55_engine_open_hat_process(struct kr55_voice *voice,
 
     /* The attack ramp rises the plateau from silence; it does not feed the end
      * gate, which must see the full plateau level. */
-    step = kr55_mul_q30(KR55_Q30_ONE - voice->metal_attack_q30,
-                        voice->metal_attack_coef_q30);
+    step = kr55_mul_q30_unsat(KR55_Q30_ONE - voice->metal_attack_q30,
+                             voice->metal_attack_coef_q30);
     voice->metal_attack_q30 = (step == 0) ? KR55_Q30_ONE
         : kr55_sat_add_q30(voice->metal_attack_q30, step);
-    gain = kr55_mul_q30(level, voice->metal_attack_q30);
+    gain = kr55_mul_q30_unsat(level, voice->metal_attack_q30);
 
-    out = kr55_mul_q30_q31(gain, tone);
+    out = kr55_mul_q30_q31_unsat(gain, tone);
     gate = kr55_end_gate_process(&voice->gate, level);
-    out = kr55_mul_q30_q31(gate, out);
+    out = kr55_mul_q30_q31_unsat(gate, out);
 
     /* A closed-hat trigger closes the hardware's flip-flop and releases the
      * open VCA. The short cut ramp avoids a click; the plateau and decay keep
      * running so the two paths agree when the release finishes. */
     if (voice->cutting) {
-        int32_t dec = kr55_mul_q30(voice->cut_gain_q30, voice->cut_coef_q30);
+        int32_t dec = kr55_mul_q30_unsat(voice->cut_gain_q30,
+                                        voice->cut_coef_q30);
 
         voice->cut_gain_q30 = (dec == 0) ? 0 : voice->cut_gain_q30 - dec;
     }
-    out = kr55_mul_q30_q31(voice->cut_gain_q30, out);
+    out = kr55_mul_q30_q31_unsat(voice->cut_gain_q30, out);
 
     if ((voice->cutting != 0) && (voice->cut_gain_q30 == 0)) {
         voice->active = 0;
