@@ -381,18 +381,11 @@ static int32_t ring1_sample(struct kr55_buses *buses, int32_t white)
      * the cymbal body and the recording tail live there, and a raw low-passed
      * (red) copy of the generator injected at baseband reads as a sub-5 kHz
      * haze the reference one-shot does not have. */
-    /* The noise generator enters the 4070 network as one XOR input (via VR10
-     * on the KLM-199 sheet), so it rides on the metallic lines as sidebands
-     * rather than sitting at baseband. The band-limited white input keeps the
-     * sideband floor around the lines without flooding the sub-6 kHz band:
-     * the cymbal body and the recording tail live there, and a raw low-passed
-     * (red) copy of the generator injected at baseband reads as a sub-5 kHz
-     * haze the reference one-shot does not have. */
     {
         int32_t nzw = kr55_biquad_process(&buses->ring1_noise_hp, white);
 
-         sum += ((int64_t)(((int64_t)32000 * KR55_Q30_ONE) / 100000)) * nzw
-             >> 30;
+        sum += ((int64_t)(((int64_t)32000 * KR55_Q30_ONE) / 100000)) * nzw
+            >> 30;
     }
 
     return kr55_sat_i64_to_i32(((int64_t)RING1_SCALE_Q30 * sum) >> 30);
