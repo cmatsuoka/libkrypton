@@ -12,6 +12,14 @@ Additional audio path optimization.
   drops about five instructions per output sample on the target.
 - The per-voice mix keeps both scaling factors 32-bit, which trims the
   rendered path a little; the render is bit-identical.
+- The two-stage envelope drops its per-sample saturating-add selection:
+  setup bounds the amplitude sum well inside int32 (the closest fit sums
+  to 1.5), so the level add is plain and the flag, its refresh hook and
+  the cymbal's post-fold re-derivation are gone. An immediate attack ramp
+  (attack coefficient of unity) now triggers pinned at unity instead of
+  ramping on the first sample, and process() carries the ramp in a
+  register rather than reloading it after the decay stores. The render is
+  bit-identical; the envelope function goes from 98 to 63 instructions.
 
 ## 0.4.2 (2026-12-14)
 

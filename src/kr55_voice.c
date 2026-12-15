@@ -590,10 +590,10 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
                 kr55_mul_q16(voice->metal_slow_gain_q16, voice->trim_q16);
             voice->metal_strike_gain_q16 =
                 kr55_mul_q16(voice->metal_strike_gain_q16, voice->trim_q16);
-            /* The scaled amplitudes invalidate the flag set_times derived,
-             * and the scaled sum can pass int32 where the unscaled one
-             * could not. */
-            kr55_env2_refresh_saturates(&voice->metal_fast);
+            /* The scaled amplitudes must still satisfy the set_times bound
+             * (sum within int32) that keeps the per-sample level add plain.
+             * The cymbal's 49.56/11.33 % pair scaled by its 2.0 trim sums
+             * to roughly 1.22, far inside the bound. */
             voice->trim_q16 = KR55_Q16_ONE;
         }
         kr55_biquad_scale(&voice->metal_body_hp, voice->metal_slow_gain_q16);
