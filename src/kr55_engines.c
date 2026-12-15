@@ -81,11 +81,12 @@ static int32_t clip_shaped_body(struct kr55_voice *voice, int32_t body)
 }
 
 /* The toms stay inside +/-1 at unity drive, so they use the compact [0, 1]
- * clip table instead of the generic +/-3 curve. */
+ * clip table instead of the generic +/-3 curve. Both tom table entries drive
+ * at unity, so the drive multiply folds away and only the post-shaper scale
+ * remains. */
 static int32_t clip_shaped_tom_body(struct kr55_voice *voice, int32_t body)
 {
-    int64_t driven = kr55_mul_q31_gain(body, voice->shaper_drive_q16);
-    int64_t shaped = kr55_softclip_tom_q31(driven);
+    int64_t shaped = kr55_softclip_tom_q31(body);
 
     return kr55_sat_i64_to_i32(kr55_mul_q31_gain(shaped,
                                                  voice->shaper_scale_q16));
@@ -312,7 +313,10 @@ int32_t kr55_engine_tom_process(struct kr55_voice *voice,
     int32_t body = kr55_body_idle(&voice->body)
                        ? 0
                        : kr55_body_process(&voice->body);
-    int32_t out = clip_shaped_tom_body(voice, body);
+    /* The clip is an odd curve through zero, so an idle body (or a sine zero
+     * crossing) would only run the table lookup to return zero. The noise
+     * bed can outlast the body, so skip the shaper once the body is silent. */
+    int32_t out = (body != 0) ? clip_shaped_tom_body(voice, body) : 0;
     int32_t level = kr55_env2_level(&voice->body.env);
     int32_t gate;
 
@@ -334,13 +338,21 @@ int32_t kr55_engine_tom_process(struct kr55_voice *voice,
     }
 
     gate = kr55_end_gate_process(&voice->gate, level);
-    out = kr55_mul_q30_q31_unsat(gate, out);
+    /* The gate sits at unity while it is open, most of the voice's life; the
+     * multiply by unity is the identity, so only the closing release pays it
+     * (the same shortcut the envelope takes once its attack ramp is done). */
+    if (gate != KR55_Q30_ONE) {
+        out = kr55_mul_q30_q31_unsat(gate, out);
+    }
 
-    if (((voice->gate.opened != 0u) && (voice->gate.idle != 0u)) ||
-        (kr55_body_idle(&voice->body) &&
-         ((voice->rattle_gain_q16 == 0) ||
-          kr55_env2_idle(&voice->noise_env)) &&
-         (voice->gate.idle != 0))) {
+    /* Once the gate has closed the voice is done as soon as its generators
+     * idle; check the common idle flag first so the active tail does not load
+     * the envelope states only to fail the test. */
+    if ((voice->gate.idle != 0u) &&
+        ((voice->gate.opened != 0u) ||
+         (kr55_body_idle(&voice->body) &&
+          ((voice->rattle_gain_q16 == 0) ||
+           kr55_env2_idle(&voice->noise_env))))) {
         voice->active = 0;
     }
 

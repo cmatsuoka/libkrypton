@@ -426,8 +426,37 @@ int64_t kr55_softclip_q31(int64_t sample_q31);
 /* Compact soft clip for the toms. The tom body stays inside +/-1 at unity
  * drive, so this uses a 16-segment [0, 1] table instead of the generic +/-3
  * curve. It returns the same Q31 units as kr55_softclip_q31 (10x the curve,
- * up to about 7.8 here); the table is a flash-resident static array. */
-int64_t kr55_softclip_tom_q31(int64_t sample_q31);
+ * up to about 7.8 here); the table is a flash-resident const array.
+ *
+ * Kept inline because the tom engine calls it once per body sample from
+ * another translation unit: there the call/return costs more than the lookup
+ * it wraps. The table itself stays out of line so the image carries it once. */
+extern const int16_t kr55_softclip_tom_table[17];
+
+static inline int64_t kr55_softclip_tom_q31(int64_t sample_q31)
+{
+    int negative = (sample_q31 < 0);
+    int64_t magnitude = negative ? -sample_q31 : sample_q31;
+    uint32_t m;
+    uint32_t index;
+    uint32_t frac;
+    int32_t v0;
+    int32_t v1;
+    int64_t value;
+
+    if (magnitude > (int64_t)INT32_MAX) {
+        magnitude = (int64_t)INT32_MAX;
+    }
+    m = (uint32_t)magnitude;
+    index = m >> 27;                /* 0..15, 16 segments */
+    frac = (m >> 11) & 0xFFFFu;     /* fraction within the segment */
+    v0 = kr55_softclip_tom_table[index];
+    v1 = kr55_softclip_tom_table[index + 1u];
+    value = (int64_t)v0 + (((int64_t)(v1 - v0) * (int64_t)frac) >> 16);
+    value <<= 19;                   /* Q12 of 10*f -> Q31 of 10*f */
+
+    return negative ? -value : value;
+}
 
 /* Asymmetric kick saturator: y = x + (a * x^2) >> 31, evaluated in int64_t and
  * saturated to the Q31 range. The x^2 term adds even harmonics; it also adds a

@@ -183,6 +183,20 @@ void kr55_softclip_init(void)
 }
 
 
+/* Tom body shaper table: the light clip curve over [0, 1] with 16 segments,
+ * holding 10*f(x) in Q12. The tom body reaches the clip at unity drive and
+ * its envelope keeps |x| <= 1, so the generic +/-3 range, the x/3 reciprocal
+ * and the x10 restore are unnecessary. Interpolating in Q12 and shifting to
+ * Q31 returns the same 10*f units as kr55_softclip_q31. The 17 int16 entries
+ * (34 bytes) are const, so they live in flash. The largest value (31858) fits
+ * int16_t. The inline lookup lives in kr55_internal.h. */
+const int16_t kr55_softclip_tom_table[17] = {
+    0, 2557, 5096, 7601, 10054, 12441, 14749, 16965,
+    19080, 21086, 22978, 24753, 26408, 27944, 29363, 30666,
+    31858,
+};
+
+
 /* Waltz, group 1 variations A/B/C (3/4, 24 steps). A 3/4 bar uses 12 of the
  * 16 steps in each physical ROM bar; the step counter skips addresses 23-20
  * and 7-4, so the musical order is 31-24, 19-16, 15-12, 11-8, 3-0. The arrays

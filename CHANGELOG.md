@@ -19,6 +19,12 @@ Additional audio path optimization.
   per-sample function bound at setup that skips the second decay state.
   The render is bit-identical; the strict FM-1 worst block falls about
   3 % for about 200 bytes of code and 336 bytes of context RAM.
+- Drop the tom engine body shaper's unity-drive multiply (both tom
+  table entries drive at unity). Skip the clip lookup once the body is
+  silent while the noise bed keeps ringing, and skip the end-gate multiply
+  while the gate sits at unity. Render is bit-identical.
+- The compact tom clip lookup and its table are split so the lookup inlines
+  into the engine while the table stays a single flash-resident array.
 
 ## 0.4.2 (2026-12-14)
 
