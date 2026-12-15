@@ -190,9 +190,11 @@ static int32_t pulse_next(struct kr55_pulse *pulse)
 
 /* Stateless PolyBLEP pulse at a Q28 phase, used by the Ring1 comparator
  * pairs. `inc` is the phase step of the domain the sample is taken in, so the
- * edge correction is the right width at both the output and 2x rates. */
-static int32_t pulse_square(uint32_t phase, uint32_t inc, uint64_t inc_rcp,
-                            uint32_t duty)
+ * edge correction is the right width at both the output and 2x rates. This is
+ * the slow path: the caller normally reaches it only through
+ * pulse_square_fast(). */
+static int32_t pulse_square(uint32_t phase, uint32_t inc,
+                            uint64_t inc_rcp, uint32_t duty)
 {
     uint32_t fall;
     int64_t value = (phase < duty) ? Q31_ONE_I64 : -Q31_ONE_I64;
@@ -202,6 +204,27 @@ static int32_t pulse_square(uint32_t phase, uint32_t inc, uint64_t inc_rcp,
     value -= polyblep(fall, inc, inc_rcp);
 
     return kr55_sat_i64_to_i32(value);
+}
+
+/* The hot entry point for the Ring1 pulses. Outside both edge windows the two
+ * corrections are exactly zero and the saturated value sits on a rail
+ * (INT32_MAX / INT32_MIN), so the common case is four compares and a rail,
+ * with no call into the int64 correction machinery. `dt == 0` also lands on
+ * the rails here, matching the zero-correction guard in polyblep(). */
+static inline int32_t pulse_square_fast(uint32_t phase, uint32_t inc,
+                                        uint64_t inc_rcp, uint32_t duty)
+{
+    uint32_t fall;
+
+    if ((phase >= inc) && (phase <= PHASE_FULL - inc)) {
+        fall = (phase + (PHASE_FULL - duty)) & KR55_PHASE_MASK;
+
+        if ((fall >= inc) && (fall <= PHASE_FULL - inc)) {
+            return (phase < duty) ? INT32_MAX : INT32_MIN;
+        }
+    }
+
+    return pulse_square(phase, inc, inc_rcp, duty);
 }
 
 /* One-pole coefficient in Q30 for a corner at `corner_hz` in a domain
@@ -227,9 +250,13 @@ static int32_t one_pole_coef_q30(uint32_t corner_hz, uint32_t rate_hz)
  * and increment loads are shared. `both` selects the second subsample; the
  * init seeding takes only the first. The pair-3 low-pass runs at the 2x rate,
  * so it is advanced once per subsample, in the same order the former two-pass
- * loop used. */
-static void ring1_pair2(struct kr55_buses *buses, int32_t p[3],
-                        int32_t p2[3], int both)
+ * loop used.
+ *
+ * Inline with a constant `both`: the render path always takes both
+ * subsamples, so its copy folds the second-subsample tests away instead of
+ * branching on them per pair, per sample. */
+static inline void ring1_pair2(struct kr55_buses *buses, int32_t p[3],
+                               int32_t p2[3], int both)
 {
     unsigned int k;
 
@@ -238,10 +265,10 @@ static void ring1_pair2(struct kr55_buses *buses, int32_t p[3],
         uint32_t inc_b = buses->ring1_b[k].inc;
         uint32_t pa0 = (buses->ring1_p29_a[k] >> 1) & KR55_PHASE_MASK;
         uint32_t pb0 = (buses->ring1_p29_b[k] >> 1) & KR55_PHASE_MASK;
-        int32_t sa0 = pulse_square(pa0, inc_a, buses->ring1_a_rcp[k],
-                                   RING1_DUTY);
-        int32_t sb0 = pulse_square(pb0, inc_b, buses->ring1_b_rcp[k],
-                                   RING1_DUTY);
+        int32_t sa0 = pulse_square_fast(pa0, inc_a, buses->ring1_a_rcp[k],
+                                        RING1_DUTY);
+        int32_t sb0 = pulse_square_fast(pb0, inc_b, buses->ring1_b_rcp[k],
+                                        RING1_DUTY);
         int32_t sa1 = 0;
         int32_t sb1 = 0;
 
@@ -251,10 +278,10 @@ static void ring1_pair2(struct kr55_buses *buses, int32_t p[3],
             uint32_t pb1 = ((buses->ring1_p29_b[k] + inc_b) >> 1)
                            & KR55_PHASE_MASK;
 
-            sa1 = pulse_square(pa1, (inc_a + 1u) >> 1,
-                               buses->ring1_a_rcp_half[k], RING1_DUTY);
-            sb1 = pulse_square(pb1, (inc_b + 1u) >> 1,
-                               buses->ring1_b_rcp_half[k], RING1_DUTY);
+            sa1 = pulse_square_fast(pa1, (inc_a + 1u) >> 1,
+                                    buses->ring1_a_rcp_half[k], RING1_DUTY);
+            sb1 = pulse_square_fast(pb1, (inc_b + 1u) >> 1,
+                                    buses->ring1_b_rcp_half[k], RING1_DUTY);
         }
 
         if (k == 2u) {
@@ -316,10 +343,13 @@ static int32_t ring1_sample(struct kr55_buses *buses, int32_t white)
     }
     ring1_pair2(buses, p, p2, 1);
 
-    /* Weighted pair sum, from the pair products cached last sample. */
+    /* Weighted pair sum, from the pair products cached last sample. The
+     * weights top out at 0.462 in Q30 and the pair products are Q31, so the
+     * shifted product stays inside int32_t and the unsaturating multiply is
+     * exact here (the clamp could never fire). */
     sum = 0;
     for (k = 0u; k < 3u; k++) {
-        sum += kr55_mul_q30_q31(ring1_w_q30[k], buses->ring1_prev[k]);
+        sum += kr55_mul_q30_q31_unsat(ring1_w_q30[k], buses->ring1_prev[k]);
         buses->ring1_prev[k] = p[k];
     }
 
