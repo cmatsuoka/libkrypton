@@ -83,13 +83,15 @@ static int32_t clip_shaped_body(struct kr55_voice *voice, int32_t body)
 /* The toms stay inside +/-1 at unity drive, so they use the compact [0, 1]
  * clip table instead of the generic +/-3 curve. Both tom table entries drive
  * at unity, so the drive multiply folds away and only the post-shaper scale
- * remains. */
+ * remains. The table tops out at 31858 (Q12), so the shaped body reaches
+ * about 1.7e10, and both entries fold a 3 % base scale with their mix trim
+ * (350 % / 250 %): the scaled product stays near 1.8e9 at the most, inside
+ * int32_t, so the clamp could never fire. */
 static int32_t clip_shaped_tom_body(struct kr55_voice *voice, int32_t body)
 {
     int64_t shaped = kr55_softclip_tom_q31(body);
 
-    return kr55_sat_i64_to_i32(kr55_mul_q31_gain(shaped,
-                                                 voice->shaper_scale_q16));
+    return (int32_t)kr55_mul_q31_gain(shaped, voice->shaper_scale_q16);
 }
 
 void kr55_engine_kick_trigger(struct kr55_voice *voice)
@@ -374,11 +376,15 @@ int32_t kr55_engine_cowbell_process(struct kr55_voice *voice,
     int32_t out;
 
     /* The envelope and its release fade both scale the shared Ring2 bus; the
-     * fade is what gives the sample its accelerating tail. */
+     * fade is what gives the sample its accelerating tail. The gate rests at
+     * unity while it is open, most of the voice's life, and the multiply by
+     * unity is the identity, so only the closing release pays it. */
     out = kr55_mul_q30_q31(env, source);
     gate = kr55_end_gate_process(&voice->gate,
                                  kr55_env2_level(&voice->cowbell_env));
-    out = kr55_mul_q30_q31_unsat(gate, out);
+    if (gate != KR55_Q30_ONE) {
+        out = kr55_mul_q30_q31_unsat(gate, out);
+    }
 
     if (kr55_env2_idle(&voice->cowbell_env) && (voice->gate.idle != 0)) {
         voice->active = 0;

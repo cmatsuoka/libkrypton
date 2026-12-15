@@ -48,6 +48,11 @@ Additional audio path optimization.
   sum far below unity, so the three saturating multiplies and the final
   clamp become unsaturating multiplies and a plain 32-bit sum. The render
   is bit-identical.
+- The cowbell skips the end-gate release multiply while the gate rests at
+  unity, the same shortcut the tom takes. The render is bit-identical.
+- The tom body shaper drops its post-scale clamp: the clip table tops out
+  at 31858 and both entries fold a 3 % scale with their mix trim, so the
+  product cannot leave int32. The render is bit-identical.
 
 ## 0.4.2 (2026-12-14)
 
