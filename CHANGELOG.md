@@ -12,20 +12,13 @@ Additional audio path optimization.
   drops about five instructions per output sample on the target.
 - The per-voice mix keeps both scaling factors 32-bit, which trims the
   rendered path a little; the render is bit-identical.
-- The two-stage envelope drops its per-sample saturating-add selection:
-  setup bounds the amplitude sum well inside int32 (the closest fit sums
-  to 1.5), so the level add is plain and the flag, its refresh hook and
-  the cymbal's post-fold re-derivation are gone. An immediate attack ramp
-  (attack coefficient of unity) now triggers pinned at unity instead of
-  ramping on the first sample, and process() carries the ramp in a
-  register rather than reloading it after the decay stores. The render is
-  bit-identical; the envelope function goes from 98 to 63 instructions.
-- The envelope splits into single-stage and two-stage specializations
-  bound at setup, so the single-stage envelopes (the metallic and hat
-  VCAs after the same-rate fold) drop the slow state's decay multiply,
-  its amplitude test and the zero add per sample. The render is
-  bit-identical; under the strict FM-1 timing model the worst block of a
-  dense rhythm falls about 3 % for about 200 bytes of code.
+- Drop per-sample saturating-add selection in the two-stage envelope. The
+  render is bit-identical and the envelope function goes from 98 to 63
+  instructions.
+- Single-stage envelopes (the metallic and hat VCAs) now run a shorter
+  per-sample function bound at setup that skips the second decay state.
+  The render is bit-identical; the strict FM-1 worst block falls about
+  3 % for about 200 bytes of code and 336 bytes of context RAM.
 
 ## 0.4.2 (2026-12-14)
 

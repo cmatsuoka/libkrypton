@@ -673,6 +673,84 @@ static int command_env(void)
     return failures == 0 ? 0 : 1;
 }
 
+/* White-box check of the envelope setup invariants. The plain per-sample
+ * level add in the two-stage envelope relies on setup keeping both
+ * amplitudes non-negative and their sum within int32; a violation would be
+ * signed overflow on the render path, not a clamp. And every envelope must
+ * carry a bound stage-count specialization: an unbound slot is called as
+ * NULL. The envelope list below must name every struct kr55_env2 member of
+ * struct kr55_voice, the same list the default binding in
+ * kr55_voice_setup() walks, or a new envelope member is invisible here. */
+static int command_voices(void)
+{
+    krypton_context ctx = krypton_create_context(KRYPTON_DEFAULT_SAMPLE_RATE);
+    struct kr55_context_s *core = (struct kr55_context_s *)ctx;
+    unsigned int i;
+    unsigned int bad = 0u;
+
+    if (ctx == 0) {
+        fail("krypton_create_context() returned null");
+        return 1;
+    }
+
+    for (i = 0u; i < (unsigned int)KRYPTON_INSTR_COUNT; i++) {
+        struct kr55_voice *voice = &core->voices[i];
+        const struct {
+            const struct kr55_env2 *env;
+            const char *name;
+        } list[] = {
+            { &voice->body.env, "body.env" },
+            { &voice->noise_env, "noise_env" },
+            { &voice->feed_env, "feed_env" },
+            { &voice->cowbell_env, "cowbell_env" },
+            { &voice->metal_fast, "metal_fast" },
+            { &voice->metal_slow, "metal_slow" },
+            { &voice->metal_strike, "metal_strike" }
+        };
+        unsigned int j;
+
+        for (j = 0u; j < (sizeof(list) / sizeof(list[0])); j++) {
+            const struct kr55_env2 *env = list[j].env;
+
+            if (env->process == 0) {
+                printf("voice %u: %s has no bound specialization\n", i,
+                       list[j].name);
+                bad++;
+                continue;
+            }
+            if ((env->fast_amp < 0) || (env->slow_amp < 0) ||
+                ((int64_t)env->fast_amp + (int64_t)env->slow_amp >
+                 INT32_MAX)) {
+                printf("voice %u: %s breaks the amplitude-sum bound\n", i,
+                       list[j].name);
+                bad++;
+                continue;
+            }
+            /* A configured envelope must run the specialization its stage
+             * count selects. An all-amplitude-zero envelope (the low conga's
+             * unprogrammed noise attack) is only required to dispatch
+             * safely. */
+            if (((env->fast_amp == 0) && (env->slow_amp == 0)) ||
+                ((env->slow_amp == 0) ==
+                 (env->process == kr55_env2_process_single))) {
+                continue;
+            }
+            printf("voice %u: %s is bound to the wrong stage count\n", i,
+                   list[j].name);
+            bad++;
+        }
+    }
+
+    krypton_destroy_context(ctx);
+    if (bad != 0u) {
+        printf("voices: %u invariant violation(s)\n", bad);
+        fail("a configured envelope breaks its setup invariant");
+        return 1;
+    }
+    ok("every voice holds the envelope setup invariants");
+    return 0;
+}
+
 /* End gate: below-threshold stays closed, above-threshold opens, and the
  * release closes and idles the voice. */
 static int command_gate(void)
@@ -5541,6 +5619,7 @@ static void usage(const char *program)
            "  --shaper           verify the soft clip, the kick saturator and\n"
            "                     the DC blocker\n"
            "  --env              verify the two-stage envelope against its model\n"
+           "  --voices           verify the per-voice envelope setup invariants\n"
            "  --gate             verify the end gate opens, closes and idles\n"
            "  --body             verify the swept body model\n"
            "  --instruments [dir] render and check the implemented voices\n"
@@ -5613,6 +5692,9 @@ int main(int argc, char **argv)
     }
     if (strcmp(command, "--env") == 0) {
         return command_env();
+    }
+    if (strcmp(command, "--voices") == 0) {
+        return command_voices();
     }
     if (strcmp(command, "--gate") == 0) {
         return command_gate();

@@ -128,6 +128,7 @@ check: $(TEST) $(EXAMPLE)
 	./$(TEST) --noise
 	./$(TEST) --shaper
 	./$(TEST) --env
+	./$(TEST) --voices
 	./$(TEST) --gate
 	./$(TEST) --body
 	./$(TEST) --instruments $(BUILD)
