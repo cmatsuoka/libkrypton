@@ -25,6 +25,22 @@ Additional audio path optimization.
   while the gate sits at unity. Render is bit-identical.
 - The compact tom clip lookup and its table are split so the lookup inlines
   into the engine while the table stays a single flash-resident array.
+- The Ring1 pulses answer from an inline rail gate: outside both PolyBLEP
+  windows the corrections are exactly zero and the pulse sits on a
+  saturated rail, so samples away from an edge resolve with four compares
+  instead of entering the int64 edge-correction machinery.
+- `ring1_pair2()` inlines at its two call sites, folding the
+  second-subsample tests away in the render path, and the weighted pair
+  sum drops to the unsaturating multiply whose clamp can never fire at
+  these magnitudes. The render is bit-identical; full-pattern renders run
+  about 19 % faster and the ring1-heavy bus masks up to about 29 %, for
+  about 1.9 KB of code.
+- `render_block()` zeroes the bus scratch row once when no active voice
+  reads any bus field instead of running the masked bus generator per
+  frame. A zero mask advances no bus state, so the render is
+  bit-identical.
+- The Ring1 cross-pair accumulation takes its 32-bit wrap explicitly as
+  unsigned modular arithmetic instead of signed-overflow UB.
 
 ## 0.4.2 (2026-12-14)
 

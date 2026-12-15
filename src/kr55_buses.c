@@ -307,12 +307,24 @@ static inline void ring1_pair2(struct kr55_buses *buses, int32_t p[3],
     }
 }
 
-/* The three cross-pair products, the Q15 base junction's input. */
-static int64_t ring1_cross(const int32_t p[3])
+/* The three cross-pair products, the Q15 base junction's input.
+ *
+ * The products accumulate with 32-bit wrapping: the int32 terms have always
+ * been summed in int arithmetic (signed overflow, which wraps on every
+ * supported toolchain), and the accumulation overflows whenever two products
+ * land near full scale together. That wrapped result is what every shipped
+ * render carries and what the junction constants were fitted against, so the
+ * sum is taken as unsigned modular arithmetic, where the wrap is defined and
+ * bit-identical, and the final narrowing truncates to the low 32 bits
+ * (implementation-defined on the compilers used). */
+static int32_t ring1_cross(const int32_t p[3])
 {
-    return kr55_mul_q31_sat(p[0], p[1])
-         + kr55_mul_q31_sat(p[0], p[2])
-         + kr55_mul_q31_sat(p[1], p[2]);
+    uint32_t acc = (uint32_t)kr55_mul_q31_sat(p[0], p[1])
+                 + (uint32_t)kr55_mul_q31_sat(p[0], p[2]);
+
+    acc += (uint32_t)kr55_mul_q31_sat(p[1], p[2]);
+
+    return (int32_t)acc;
 }
 
 static int32_t ring1_sample(struct kr55_buses *buses, int32_t white)
@@ -320,9 +332,9 @@ static int32_t ring1_sample(struct kr55_buses *buses, int32_t white)
     int32_t p[3];
     int32_t p2[3];
     int64_t sum;
-    int64_t cross0;
-    int64_t cross1;
-    int64_t im;
+    int32_t cross0;
+    int32_t cross1;
+    int32_t im;
     int32_t im_prev;
     int32_t fil0;
     int32_t fil1;
@@ -361,18 +373,26 @@ static int32_t ring1_sample(struct kr55_buses *buses, int32_t white)
     cross0 = ring1_cross(p);
     cross1 = ring1_cross(p2);
 
-    fil0 = kr55_sat_i64_to_i32(cross0 >> 1);
+    /* The pair products wrap in 32 bits by design, and the antialias pair is
+     * fed the pre-halved value, so the shifted wrap always fits int32
+     * exactly: no saturating cast is reachable and none is needed. */
+    fil0 = cross0 >> 1;
     fil0 = kr55_biquad_process(&buses->ring1_im_lp1, fil0);
     fil0 = kr55_biquad_process(&buses->ring1_im_lp2, fil0);
-    fil1 = kr55_sat_i64_to_i32(cross1 >> 1);
+    fil1 = cross1 >> 1;
     fil1 = kr55_biquad_process(&buses->ring1_im_lp1, fil1);
     fil1 = kr55_biquad_process(&buses->ring1_im_lp2, fil1);
-    im = ((int64_t)fil0 + (int64_t)fil1) >> 1;
+
+    /* Mean of the two subsamples, held in 32 bits: (a & b) + ((a ^ b) >> 1)
+     * is exactly floor((a + b) / 2) under the arithmetic shift the suite
+     * builds with, and cannot overflow, which the plain sum of two near-rail
+     * samples could. The halved sum itself always fits int32. */
+    im = (fil0 & fil1) + ((fil0 ^ fil1) >> 1);
     im_prev = buses->ring1_im_prev;
     buses->ring1_im_prev = im;
 
     sum += ((int64_t)RING1_Q2_Q30 * im) >> 30;
-    sum += ((int64_t)RING1_KAPPA_Q30 * (im - im_prev)) >> 30;
+    sum += ((int64_t)RING1_KAPPA_Q30 * ((int64_t)im - im_prev)) >> 30;
 
     /* The noise generator enters the 4070 network as one XOR input (via VR10
      * on the KLM-199 sheet), so it rides on the metallic lines as sidebands
