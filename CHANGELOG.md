@@ -20,6 +20,12 @@ Additional audio path optimization.
   ramping on the first sample, and process() carries the ramp in a
   register rather than reloading it after the decay stores. The render is
   bit-identical; the envelope function goes from 98 to 63 instructions.
+- The envelope splits into single-stage and two-stage specializations
+  bound at setup, so the single-stage envelopes (the metallic and hat
+  VCAs after the same-rate fold) drop the slow state's decay multiply,
+  its amplitude test and the zero add per sample. The render is
+  bit-identical; under the strict FM-1 timing model the worst block of a
+  dense rhythm falls about 3 % for about 200 bytes of code.
 
 ## 0.4.2 (2026-12-14)
 

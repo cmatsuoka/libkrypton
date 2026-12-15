@@ -127,7 +127,14 @@ void kr55_env2_set_times(struct kr55_env2 *env,
     /* Callers must keep fast_amp + slow_amp within int32 with both amplitudes
      * non-negative: the per-sample level add is plain. The closest fit sums to
      * 1.5 (the closed hat), and sat_add above bounds the folded single stage
-     * just under 2.0. */
+     * just under 2.0.
+     *
+     * Bind the stage-count specialization once; the fold above fixes it.
+     * Later amplitude scaling (the cymbal trim fold) multiplies both
+     * amplitudes and cannot turn one of them into the other's zero. */
+    env->process = (env->slow_amp == 0) ? kr55_env2_process_single
+                                        : kr55_env2_process_double;
+
     env->fast = 0;
     env->slow = 0;
     env->attack = 0;
@@ -161,11 +168,15 @@ void kr55_env2_trigger(struct kr55_env2 *env)
     env->level = kr55_sat_add_q30(env->fast_amp, env->slow_amp);
 }
 
-int32_t kr55_env2_process(struct kr55_env2 *env)
+/* The shared body of the two stage-count specializations. `single` is a
+ * compile-time constant at both call sites, so each wrapper folds its copy:
+ * the single-stage variant drops the slow state's decay multiply, its
+ * amplitude test and the zero add, which is most of the remaining per-sample
+ * work an idle-ish tail would otherwise run. */
+static int32_t env2_process_core(struct kr55_env2 *env, const int single)
 {
     int32_t dec;
     int32_t fast_term;
-    int32_t slow_term;
     int32_t level;
     int32_t ramp;
 
@@ -173,7 +184,9 @@ int32_t kr55_env2_process(struct kr55_env2 *env)
      * trigger feedthrough, a conga attack) would otherwise be called for the
      * rest of a long voice tail and return zero after a wasted multiply. The
      * attack ramp is deliberately not advanced: a retrigger resets it, and no
-     * caller reads it while both decay states are zero. */
+     * caller reads it while both decay states are zero. A single-stage
+     * envelope's slow state stays zero for its whole life, so the unified
+     * check stays correct there. */
     if ((env->fast == 0) && (env->slow == 0)) {
         env->level = 0;
         return 0;
@@ -187,14 +200,16 @@ int32_t kr55_env2_process(struct kr55_env2 *env)
     env->fast = (dec == 0) ? 0 : env->fast - dec;
     fast_term = env->fast;
 
-    /* A zero slow amplitude is a single-stage envelope (the metallic and hat
-     * VCAs): the slow state stays zero, so skip its decay entirely. */
-    if (env->slow_amp != 0) {
+    if (single != 0) {
+        /* The metallic and hat VCAs after the same-rate fold: one state,
+         * one amplitude, no slow stage to test or add. */
+        level = fast_term;
+    } else {
         dec = kr55_mul_q30_unsat(env->slow, env->slow_coef);
         env->slow = (dec == 0) ? 0 : env->slow - dec;
-        slow_term = env->slow;
-    } else {
-        slow_term = 0;
+        /* The configuration keeps fast_amp + slow_amp within int32 (see
+         * kr55_env2_set_times), so the sum is plain. */
+        level = fast_term + env->slow;
     }
 
     /* The attack ramp climbs toward unity; once the increment rounds away the
@@ -211,10 +226,7 @@ int32_t kr55_env2_process(struct kr55_env2 *env)
         env->attack = ramp;
     }
 
-    /* The configuration keeps fast_amp + slow_amp within int32 (see
-     * kr55_env2_set_times), so the sum is plain. The un-ramped level is
-     * cached for the end gates. */
-    level = fast_term + slow_term;
+    /* The un-ramped level is cached for the end gates. */
     env->level = level;
 
     /* A finished attack is exactly unity, so multiplying the level by it is
@@ -223,6 +235,16 @@ int32_t kr55_env2_process(struct kr55_env2 *env)
         return level;
     }
     return kr55_mul_q30_unsat(level, ramp);
+}
+
+int32_t kr55_env2_process_single(struct kr55_env2 *env)
+{
+    return env2_process_core(env, 1);
+}
+
+int32_t kr55_env2_process_double(struct kr55_env2 *env)
+{
+    return env2_process_core(env, 0);
 }
 
 /* Phase increment for the current pitch-sweep state, interpolated between the

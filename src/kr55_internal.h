@@ -177,6 +177,7 @@ struct kr55_env2 {
     int32_t attack_coef;    /* Q30 attack ramp rate, Q30_ONE disables */
     int32_t attack;         /* Q30 attack ramp state, 0 -> 1 */
     int32_t level;          /* Q30 pre-attack level cached by process() */
+    int32_t (*process)(struct kr55_env2 *env); /* stage count bound at setup */
 };
 
 /* Setup must keep fast_amp + slow_amp non-negative and their sum within
@@ -192,7 +193,15 @@ void kr55_env2_set_times(struct kr55_env2 *env,
 void kr55_env2_set_attack(struct kr55_env2 *env, uint32_t attack_us,
                           uint32_t sample_rate);
 void kr55_env2_trigger(struct kr55_env2 *env);
-int32_t kr55_env2_process(struct kr55_env2 *env);
+/* The two stage-count specializations kr55_env2_set_times() binds into the
+ * envelope's process slot. Engines call them through the slot; the inline
+ * wrapper below keeps the call sites unchanged. */
+int32_t kr55_env2_process_single(struct kr55_env2 *env);
+int32_t kr55_env2_process_double(struct kr55_env2 *env);
+static inline int32_t kr55_env2_process(struct kr55_env2 *env)
+{
+    return env->process(env);
+}
 /* The envelope level without the attack ramp (fast + slow, Q30), for end
  * gates and idle logic that must not see the muted first samples. The value
  * is cached by kr55_env2_process(), so callers that need both the ramped

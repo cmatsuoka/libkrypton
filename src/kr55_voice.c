@@ -429,6 +429,22 @@ static void cymbal_bandpass(struct kr55_biquad *filter,
     kr55_biquad_scale(filter, peak_q16);
 }
 
+/* Every envelope dispatches its per-sample work through a bound stage-count
+ * specialization (see kr55_env2_set_times). Bind the two-stage default for
+ * all of them up front so an envelope no engine reaches -- the low conga's
+ * deliberately unprogrammed noise attack -- still processes as the harmless
+ * zero of an idle envelope instead of jumping through an empty slot. */
+static void kr55_voice_bind_envelopes(struct kr55_voice *voice)
+{
+    voice->body.env.process = kr55_env2_process_double;
+    voice->noise_env.process = kr55_env2_process_double;
+    voice->feed_env.process = kr55_env2_process_double;
+    voice->cowbell_env.process = kr55_env2_process_double;
+    voice->metal_fast.process = kr55_env2_process_double;
+    voice->metal_slow.process = kr55_env2_process_double;
+    voice->metal_strike.process = kr55_env2_process_double;
+}
+
 void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
                       uint32_t sample_rate)
 {
@@ -440,6 +456,7 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
     }
 
     memset(voice, 0, sizeof(*voice));
+    kr55_voice_bind_envelopes(voice);
     voice->instr = (uint8_t)instr;
     voice->group = (uint8_t)kr55_mixer_group_for_instr(instr);
 
@@ -673,8 +690,9 @@ void kr55_voice_setup(struct kr55_voice *voice, krypton_instr instr,
 
     case KR55_ENGINE_CONGA:
         /* A zero rattle gain (the low conga) means the noise attack is never
-         * triggered or processed, so leave its envelope and low-pass
-         * uninitialised rather than programming a dead path. */
+         * triggered or processed, so leave its envelope parameters and
+         * low-pass unprogrammed rather than programming a dead path. The
+         * setup helper above keeps its dispatch slot safe regardless. */
         if (voice->rattle_gain_q16 != 0) {
             kr55_env2_set_times(&voice->noise_env,
                                 config->noise_fast_us, config->noise_slow_us,
