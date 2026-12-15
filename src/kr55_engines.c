@@ -155,6 +155,7 @@ int32_t kr55_engine_snare_process(struct kr55_voice *voice,
 {
     int32_t rattle;
     int32_t gate;
+    int32_t out;
     int64_t body64;
     int64_t mixed;
     int32_t shaped_q31;
@@ -189,7 +190,10 @@ int32_t kr55_engine_snare_process(struct kr55_voice *voice,
     /* The end gate follows the rattle envelope: it opens on the trigger and
      * closes once the tail falls below the threshold, releasing the whole
      * voice. The body envelope alone cannot produce the measured
-     * accelerating tail, which is the gate's job. */
+     * accelerating tail, which is the gate's job. The gate rests at unity
+     * while it is open and never rises above unity on release, so the
+     * multiply by unity is the identity and only the closing release pays
+     * it (the same shortcut the tom and cowbell take). */
     gate = kr55_end_gate_process(&voice->gate, kr55_env2_level(&voice->noise_env));
 
     if (body_idle &&
@@ -198,7 +202,12 @@ int32_t kr55_engine_snare_process(struct kr55_voice *voice,
         voice->active = 0;
     }
 
-    return kr55_mul_q30_q31_unsat(gate, shaped_q31);
+    out = shaped_q31;
+    if (gate != KR55_Q30_ONE) {
+        out = kr55_mul_q30_q31_unsat(gate, out);
+    }
+
+    return out;
 }
 
 void kr55_engine_conga_trigger(struct kr55_voice *voice)
@@ -252,7 +261,9 @@ int32_t kr55_engine_conga_process(struct kr55_voice *voice,
         int32_t gate = kr55_end_gate_process(&voice->gate,
                                              kr55_env2_level(&voice->body.env));
 
-        out = kr55_mul_q30_q31_unsat(gate, out);
+        if (gate != KR55_Q30_ONE) {
+            out = kr55_mul_q30_q31_unsat(gate, out);
+        }
         if (kr55_body_idle(&voice->body) && noise_idle &&
             (voice->gate.idle != 0)) {
             voice->active = 0;
@@ -464,7 +475,9 @@ int32_t kr55_engine_claves_process(struct kr55_voice *voice,
 
     out = clip_shaped_body(voice, kr55_mul_q30_q31(env, sine));
     gate = kr55_end_gate_process(&voice->gate, kr55_env2_level(&body->env));
-    out = kr55_mul_q30_q31_unsat(gate, out);
+    if (gate != KR55_Q30_ONE) {
+        out = kr55_mul_q30_q31_unsat(gate, out);
+    }
 
     if (kr55_body_idle(body) && (voice->gate.idle != 0)) {
         voice->active = 0;
@@ -625,6 +638,7 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
     int32_t ting_src;
     int32_t ting;
     int32_t bed;
+    int32_t bed_out;
     int32_t bedenv;
     int32_t strike_out;
     int32_t am;
@@ -703,12 +717,18 @@ int32_t kr55_engine_cymbal_process(struct kr55_voice *voice,
     gate_value = kr55_end_gate_process(&voice->gate,
                                        kr55_env2_level(&voice->metal_slow));
 
-    out = kr55_sat_add_q31(
-        kr55_mul_q30_q31_unsat(gate_value, ting_out),
-        kr55_mul_q30_q31_unsat(gate_value,
-            kr55_mul_q30_q31_unsat(bedenv, bed)));
-    out = kr55_sat_add_q31(out,
-                           kr55_mul_q30_q31_unsat(gate_value, strike_out));
+    /* The gate rests at unity while it is open and never rises above unity
+     * on release, so the three gate multiplies are identities while it is
+     * open: apply all of them together only while it is closing. */
+    bed_out = kr55_mul_q30_q31_unsat(bedenv, bed);
+    if (gate_value != KR55_Q30_ONE) {
+        ting_out = kr55_mul_q30_q31_unsat(gate_value, ting_out);
+        bed_out = kr55_mul_q30_q31_unsat(gate_value, bed_out);
+        strike_out = kr55_mul_q30_q31_unsat(gate_value, strike_out);
+    }
+
+    out = kr55_sat_add_q31(ting_out, bed_out);
+    out = kr55_sat_add_q31(out, strike_out);
 
     if (((voice->gate.opened != 0u) && (voice->gate.idle != 0u)) ||
         (kr55_env2_idle(&voice->metal_fast)
@@ -738,7 +758,9 @@ int32_t kr55_engine_closed_hat_process(struct kr55_voice *voice,
     int32_t gate = kr55_end_gate_process(&voice->gate,
                                          kr55_env2_level(&voice->metal_fast));
 
-    out = kr55_mul_q30_q31_unsat(gate, out);
+    if (gate != KR55_Q30_ONE) {
+        out = kr55_mul_q30_q31_unsat(gate, out);
+    }
 
     if (kr55_env2_idle(&voice->metal_fast) && (voice->gate.idle != 0)) {
         voice->active = 0;
@@ -795,7 +817,9 @@ int32_t kr55_engine_open_hat_process(struct kr55_voice *voice,
 
     out = kr55_mul_q30_q31_unsat(gain, tone);
     gate = kr55_end_gate_process(&voice->gate, level);
-    out = kr55_mul_q30_q31_unsat(gate, out);
+    if (gate != KR55_Q30_ONE) {
+        out = kr55_mul_q30_q31_unsat(gate, out);
+    }
 
     /* A closed-hat trigger closes the hardware's flip-flop and releases the
      * open VCA. The short cut ramp avoids a click; the plateau and decay keep

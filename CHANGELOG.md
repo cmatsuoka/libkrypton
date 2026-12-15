@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.4.3 (Unreleased)
+## 0.4.3 (2026-12-15)
 
-Additional audio path optimization.
+Even more audio path optimization.
 
 - Release the shared noise bus once the high conga's noise attack has
   idled instead of holding it through the body's tail.
@@ -53,6 +53,8 @@ Additional audio path optimization.
 - The tom body shaper drops its post-scale clamp: the clip table tops out
   at 31858 and both entries fold a 3 % scale with their mix trim, so the
   product cannot leave int32. The render is bit-identical.
+- The snare, high conga, claves, cymbal and closed and open hats skip the
+  end-gate multiply while the gate rests at unity.
 
 ## 0.4.2 (2026-12-14)
 
