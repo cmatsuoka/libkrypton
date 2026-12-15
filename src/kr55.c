@@ -386,8 +386,15 @@ static void render_block(struct kr55_context_s *ctx, unsigned int bus_need,
     struct kr55_bus_frame bus[KR55_BLOCK_FRAMES];
     size_t i;
 
-    for (i = 0u; i < frames; i++) {
-        kr55_buses_process_mask(&ctx->buses, &bus[i], bus_need);
+    if (bus_need == 0u) {
+        /* No active voice reads the bus and a zero mask advances no bus
+         * state, so the scratch row is zeroed once instead of running the
+         * generator per frame. */
+        memset(bus, 0, sizeof(bus));
+    } else {
+        for (i = 0u; i < frames; i++) {
+            kr55_buses_process_mask(&ctx->buses, &bus[i], bus_need);
+        }
     }
 
     /* A centred dry mix can share one coefficient for both channels, but an
