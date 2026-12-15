@@ -41,6 +41,13 @@ Additional audio path optimization.
   bit-identical.
 - The Ring1 cross-pair accumulation takes its 32-bit wrap explicitly as
   unsigned modular arithmetic instead of signed-overflow UB.
+- The Ring2 oscillator step runs through the same inline rail gate as the
+  Ring1 pulses and shares one out-of-line PolyBLEP slow path. The render
+  is bit-identical and the bus code shrinks by about 1.7 KB.
+- The Ring2 cowbell source mix stays in 32-bit arithmetic: the weights
+  sum far below unity, so the three saturating multiplies and the final
+  clamp become unsaturating multiplies and a plain 32-bit sum. The render
+  is bit-identical.
 
 ## 0.4.2 (2026-12-14)
 

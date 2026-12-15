@@ -172,27 +172,11 @@ static inline int32_t polyblep(uint32_t t, uint32_t dt, uint64_t rcp)
     return 0;
 }
 
-static int32_t pulse_next(struct kr55_pulse *pulse)
-{
-    uint32_t phase = pulse->osc.phase;
-    uint32_t inc = pulse->osc.inc;
-    uint32_t fall;
-    int64_t value = (phase < pulse->duty) ? Q31_ONE_I64 : -Q31_ONE_I64;
-
-    value += polyblep(phase, inc, pulse->inc_rcp);
-    fall = (phase + (PHASE_FULL - pulse->duty)) & KR55_PHASE_MASK;
-    value -= polyblep(fall, inc, pulse->inc_rcp);
-
-    pulse->osc.phase = (phase + inc) & KR55_PHASE_MASK;
-
-    return kr55_sat_i64_to_i32(value);
-}
-
 /* Stateless PolyBLEP pulse at a Q28 phase, used by the Ring1 comparator
- * pairs. `inc` is the phase step of the domain the sample is taken in, so the
- * edge correction is the right width at both the output and 2x rates. This is
- * the slow path: the caller normally reaches it only through
- * pulse_square_fast(). */
+ * pairs and the Ring2 oscillators. `inc` is the phase step of the domain the
+ * sample is taken in, so the edge correction is the right width at both the
+ * output and 2x rates. This is the slow path: the caller normally reaches it
+ * only through pulse_square_fast(). */
 static int32_t pulse_square(uint32_t phase, uint32_t inc,
                             uint64_t inc_rcp, uint32_t duty)
 {
@@ -206,8 +190,8 @@ static int32_t pulse_square(uint32_t phase, uint32_t inc,
     return kr55_sat_i64_to_i32(value);
 }
 
-/* The hot entry point for the Ring1 pulses. Outside both edge windows the two
- * corrections are exactly zero and the saturated value sits on a rail
+/* The hot entry point for the PolyBLEP pulses. Outside both edge windows the
+ * two corrections are exactly zero and the saturated value sits on a rail
  * (INT32_MAX / INT32_MIN), so the common case is four compares and a rail,
  * with no call into the int64 correction machinery. `dt == 0` also lands on
  * the rails here, matching the zero-correction guard in polyblep(). */
@@ -225,6 +209,20 @@ static inline int32_t pulse_square_fast(uint32_t phase, uint32_t inc,
     }
 
     return pulse_square(phase, inc, inc_rcp, duty);
+}
+
+/* Ring2's pulse step: advance the oscillator and take the sample through the
+ * gated fast path above, so the common case stays four compares and a rail
+ * without a second copy of the gate. The phase update is independent of the
+ * correction, which never touches the struct. */
+static int32_t pulse_next(struct kr55_pulse *pulse)
+{
+    uint32_t phase = pulse->osc.phase;
+    uint32_t inc = pulse->osc.inc;
+
+    pulse->osc.phase = (phase + inc) & KR55_PHASE_MASK;
+
+    return pulse_square_fast(phase, inc, pulse->inc_rcp, pulse->duty);
 }
 
 /* One-pole coefficient in Q30 for a corner at `corner_hz` in a domain
@@ -416,13 +414,14 @@ static int32_t ring2_sample(struct kr55_buses *buses)
     int32_t p1 = pulse_next(&buses->ring2_osc[0]);
     int32_t p2 = pulse_next(&buses->ring2_osc[1]);
     int32_t product = kr55_mul_q31_sat(p1, p2);
-    int64_t sum;
 
-    sum = (int64_t)kr55_mul_q30_q31(RING2_DRY1, p1)
-        + (int64_t)kr55_mul_q30_q31(RING2_DRY2, p2)
-        + (int64_t)kr55_mul_q30_q31(RING2_XOR, product);
-
-    return kr55_sat_i64_to_i32(sum);
+    /* The weights sum to 74/200 of the pulse rails, so each term stays far
+     * inside int32_t and neither the terms nor the running sum can leave
+     * it: the unsaturating multiplies are exact and the clamp could never
+     * fire. */
+    return kr55_mul_q30_q31_unsat(RING2_DRY1, p1)
+         + kr55_mul_q30_q31_unsat(RING2_DRY2, p2)
+         + kr55_mul_q30_q31_unsat(RING2_XOR, product);
 }
 
 static void noise_sample(struct kr55_buses *buses, struct kr55_bus_frame *frame,
